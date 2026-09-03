@@ -1,0 +1,10 @@
+{
+  "description": "This app enhances setlist and chordsheet management for musicians by integrating a violin section and providing searchable classical music ragas.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

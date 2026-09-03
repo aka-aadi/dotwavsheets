@@ -1,0 +1,56 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import 'tailwindcss';
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+@theme {
+  --color-bg: #0a0b14;
+  --color-surface: #111327;
+  --color-surface2: #181b2e;
+  --color-border: #242847;
+  --color-border-subtle: #1c1f36;
+  --color-text: #e8eaf6;
+  --color-text-muted: #7b82b0;
+  --color-text-dim: #454b72;
+  --color-accent: #7c6af5;
+  --color-accent-glow: rgba(124, 106, 245, 0.15);
+  --color-amber: #f5a623;
+  --color-amber-dim: rgba(245, 166, 35, 0.12);
+  --color-teal: #3ecfbf;
+  --color-teal-dim: rgba(62, 207, 191, 0.1);
+
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+body {
+  font-family: var(--font-body);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 2px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}

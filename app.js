@@ -142,7 +142,7 @@
     el.saveStatus = $('#save-status');
     el.btnToggleSidebar = $('#btn-toggle-sidebar');
     el.btnSidebarClose = $('#btn-sidebar-close');
-    el.homeMain = $('.home-main');
+    el.homeMain = $('.home-main-area');
     el.homeTabSongs = $('#home-tab-songs');
     el.homeTabSetlists = $('#home-tab-setlists');
     el.songsView = $('#songs-view');
@@ -983,13 +983,6 @@
     save();
   }
 
-  function switchHomeTab(tab) {
-    activeHomeTab = tab;
-    el.homeTabSongs.classList.toggle('active', tab === 'songs');
-    el.homeTabSetlists.classList.toggle('active', tab === 'setlists');
-    el.songsView.classList.toggle('hidden', tab !== 'songs');
-    el.setlistsView.classList.toggle('hidden', tab !== 'setlists');
-  }
 
   function toggleSidebar() {
     sidebarOpen = !sidebarOpen;
@@ -1151,8 +1144,6 @@
 
   function renderSongGrid(songs) {
     el.songGrid.innerHTML = '';
-    el.songGrid.appendChild(el.cardCreate);
-
     const query = (el.homeSearch && el.homeSearch.value || '').toLowerCase().trim();
     const validSongs = songs.filter(s => {
       if (query) {
@@ -1160,66 +1151,579 @@
                         (s.artist && s.artist.toLowerCase().includes(query));
         if (!matches) return false;
       }
-      // Safety check: only render if has some content
       return (s.title && s.title.trim()) || (s.artist && s.artist.trim());
     });
 
-    validSongs.forEach(s => {
-      const card = document.createElement('div');
-      card.className = 'song-card';
+    validSongs.forEach((s, idx) => {
+      const row = document.createElement('div');
+      row.className = 'song-row-item';
       const dateStr = s.updatedAt ? new Date(s.updatedAt.seconds * 1000).toLocaleDateString() : 'Recently';
-      card.innerHTML = `<h3>${esc(s.title || 'Untitled')}</h3><p>${esc(s.artist || 'Unknown Artist')}</p>
-        <div class="card-meta"><span>${esc(s.key)} ${s.keyMode === 'minor' ? 'm' : ''}</span><span>${dateStr}</span></div>
-        <button class="btn-delete-song" data-id="${s.id}" title="Delete Song">
+      const keyClass = s.keyMode === 'minor' ? 'minor' : 'major';
+      row.innerHTML = `
+        <span class="songs-col-num">${idx + 1}</span>
+        <div class="song-row-info">
+          <div class="song-row-title">${esc(s.title || 'Untitled')}</div>
+          <div class="song-row-artist">${esc(s.artist || 'Unknown Artist')}</div>
+        </div>
+        <div class="song-row-key ${keyClass}">${esc(s.key)}${s.keyMode === 'minor' ? 'm' : ''}</div>
+        <div class="song-row-date">${dateStr}</div>
+        <button class="song-row-delete" data-id="${s.id}" title="Delete Song">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
           </svg>
-        </button>`;
-      card.onclick = (e) => {
-        if (e.target.closest('.btn-delete-song')) {
+        </button>
+      `;
+      row.onclick = (e) => {
+        if (e.target.closest('.song-row-delete')) {
           e.stopPropagation();
           deleteSong(s.id, s.title);
           return;
         }
-        loadSong(s.id, s);
+        loadSong(s.id);
       };
-      el.songGrid.appendChild(card);
+      el.songGrid.appendChild(row);
     });
   }
 
   function renderSetlistGrid(setlists) {
+    if (!el.setlistGrid) return;
     el.setlistGrid.innerHTML = '';
-    el.setlistGrid.appendChild(el.cardCreateSetlist);
-
-    setlists.forEach(sl => {
+    const query = (el.homeSearch && el.homeSearch.value || '').toLowerCase().trim();
+    const valid = setlists.filter(sl => !query || (sl.title && sl.title.toLowerCase().includes(query)));
+    
+    valid.forEach(sl => {
       const card = document.createElement('div');
-      card.className = 'song-card';
-      // Only count "real songs" in setlists (exclude setlist notes).
-      // Notes can be stored inconsistently across versions, so detect them by shape too.
-      // isSetlistNote is now a global helper
-
+      card.className = 'setlist-card-new';
+      
       const songCount = (sl.songs || []).reduce((acc, item) => {
-        if (!item) return acc;
-        if (isSetlistNote(item)) return acc;
-        if (!item.id) return acc; // no song id => not a real song
-
-        // If songs are loaded, only count ids we actually have.
+        if (!item || isSetlistNote(item) || !item.id) return acc;
         if (Array.isArray(allSongs) && allSongs.length > 0) {
           return acc + (allSongs.some(s => s.id === item.id) ? 1 : 0);
         }
         return acc + 1;
       }, 0);
-      card.innerHTML = `<h3>${esc(sl.title || 'Setlist')}</h3><p>${songCount} song${songCount !== 1 ? 's' : ''}</p>
-        <div class="card-meta"><span>Setlist</span><span>Recently</span></div>`;
-      card.onclick = () => loadSetlist(sl.id, sl);
+      
+      const dateStr = sl.updatedAt ? new Date(sl.updatedAt.seconds * 1000).toLocaleDateString() : 'Recently';
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+          <h3 style="font-size:1rem; margin:0; font-weight:700; color:#e2e8f0; line-height:1.3">${esc(sl.title || 'Untitled')}</h3>
+          <button class="btn-delete-song" data-id="${sl.id}" title="Delete Setlist" style="color:var(--text-muted); background:transparent; border:none; padding:4px; margin:-4px -4px 0 0; cursor:pointer;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+          </button>
+        </div>
+        <div style="font-size:0.75rem; color:#64748b; font-weight:500;">
+          <span style="color:#a78bfa">${songCount} songs</span> · <span>${dateStr}</span>
+        </div>
+      `;
+      card.onclick = (e) => {
+        if (e.target.closest('.btn-delete-song')) {
+          e.stopPropagation();
+          deleteSetlist(sl.id, sl.title);
+          return;
+        }
+        loadSetlist(sl.id, sl);
+      };
       el.setlistGrid.appendChild(card);
     });
+    
+    // Add create setlist card at the beginning
+    const createCard = document.createElement('div');
+    createCard.className = 'setlist-create-card';
+    createCard.style.cssText = 'background:rgba(124,91,245,0.06); border:1px dashed rgba(124,91,245,0.3); border-radius:12px; padding:20px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; min-height:100px; gap:8px; transition:all 0.2s ease;';
+    createCard.innerHTML = `
+      <div style="color:var(--accent-primary);"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+      <div style="font-weight:600; color:var(--text-primary); font-size:0.9rem;">New Setlist</div>
+      <div style="font-size:0.75rem; color:var(--text-muted);">Create a performance set</div>
+    `;
+    createCard.onmouseover = () => { createCard.style.background = 'rgba(124,91,245,0.12)'; createCard.style.borderColor = 'var(--accent-primary)'; };
+    createCard.onmouseout = () => { createCard.style.background = 'rgba(124,91,245,0.06)'; createCard.style.borderColor = 'rgba(124,91,245,0.3)'; };
+    createCard.onclick = () => createNewSetlist();
+    el.setlistGrid.prepend(createCard);
   }
 
   function createNewSetlist() {
     el.modalCreateSetlist.classList.add('open');
     el.inputSetlistName.value = '';
     el.inputSetlistName.focus();
+  }
+
+
+  
+  function switchHomeTab(tab) {
+    activeHomeTab = tab;
+    // Nav active state
+    ['songs', 'setlists', 'violin'].forEach(t => {
+      document.querySelectorAll(`[data-tab="${t}"]`).forEach(btn => {
+        btn.classList.toggle('active', t === tab);
+      });
+    });
+
+    // Content views
+    const songsView = document.getElementById('songs-view');
+    const setlistsView = document.getElementById('setlists-view');
+    const violinView = document.getElementById('violin-view');
+    if (songsView) songsView.classList.toggle('hidden', tab !== 'songs');
+    if (setlistsView) setlistsView.classList.toggle('hidden', tab !== 'setlists');
+    if (violinView) violinView.classList.toggle('hidden', tab !== 'violin');
+
+    // Root state for topbar tabs (to show import/ragam buttons selectively)
+    const homeScreen = document.getElementById('home-screen');
+    if (homeScreen) homeScreen.setAttribute('data-active-tab', tab);
+
+    const btnHomeNewLabel = document.getElementById('btn-home-new-label');
+    if (btnHomeNewLabel) {
+      if (tab === 'songs') btnHomeNewLabel.textContent = 'New Song';
+      else if (tab === 'setlists') btnHomeNewLabel.textContent = 'New Setlist';
+      else if (tab === 'violin') btnHomeNewLabel.textContent = 'Add Ragam';
+    }
+
+    updateHomeSubtitle();
+    if (tab === 'violin') {
+      renderRagamList(el.homeSearch ? el.homeSearch.value : '');
+    }
+  }
+
+  function updateHomeSubtitle() {
+    const subtitle = document.getElementById('home-page-subtitle');
+    const title = document.getElementById('home-page-title');
+    const countSongs = document.getElementById('nav-count-songs');
+    const countSetlists = document.getElementById('nav-count-setlists');
+    
+    if (allSongs.length) countSongs.textContent = allSongs.length;
+    if (allSetlists.length) countSetlists.textContent = allSetlists.length;
+
+    if (activeHomeTab === 'songs') {
+      title.textContent = 'Your Songs';
+      subtitle.textContent = `${allSongs.length} song${allSongs.length !== 1 ? 's' : ''} saved locally & in cloud`;
+    } else if (activeHomeTab === 'setlists') {
+      title.textContent = 'Setlists';
+      subtitle.textContent = `${allSetlists.length} setlist${allSetlists.length !== 1 ? 's' : ''}`;
+    } else if (activeHomeTab === 'violin') {
+      title.textContent = 'Ragam Reference';
+      subtitle.textContent = 'Explore Carnatic & Hindustani scales';
+    }
+  }
+
+    const RAGAM_DATA = [
+    { name:'Abheri', abbr:'Ab', tradition:'Carnatic', aroh:'S G2 M1 P N2 S', avaroh:'S N2 D2 P M1 G2 R2 S' },
+    { name:'Abhogi', abbr:'Ab', tradition:'Carnatic', aroh:'S R2 G2 M1 D2 S', avaroh:'S D2 M1 G2 R2 S' },
+    { name:'Ahiri', abbr:'Ah', tradition:'Carnatic', aroh:'S R1 S G3 M1 P D1 N2 S', avaroh:'S N2 D1 P M1 G3 R1 S' },
+    { name:'Amrithavarshini', abbr:'Am', tradition:'Carnatic', aroh:'S G3 M2 P N3 S', avaroh:'S N3 P M2 G3 S' },
+    { name:'Ananda Bhairavi', abbr:'An', tradition:'Carnatic', aroh:'S G2 R2 G2 M1 P D2 P S', avaroh:'S N2 D2 P M1 G2 R2 S' },
+    { name:'Andolika', abbr:'An', tradition:'Carnatic', aroh:'S R2 M1 P N2 S', avaroh:'S N2 D2 M1 R2 S' },
+    { name:'Arabhi', abbr:'Ar', tradition:'Carnatic', aroh:'S R2 M1 P D2 S', avaroh:'S N3 D2 P M1 G3 R2 S' },
+    { name:'Asaveri', abbr:'As', tradition:'Carnatic', aroh:'S R1 M1 P D1 S', avaroh:'S N2 S P D1 M1 P R1 G2 R1 S' },
+    { name:'Atana', abbr:'At', tradition:'Carnatic', aroh:'S R2 M1 P N3 S', avaroh:'S N3 D2 P M1 P G3 R2 S' },
+    { name:'Bageshri', abbr:'Ba', tradition:'Hindustani', aroh:'S G2 M1 D2 N2 S', avaroh:'S N2 D2 M1 G2 R2 S' },
+    { name:'Bahudari', abbr:'Ba', tradition:'Carnatic', aroh:'S G3 M1 P D2 N2 S', avaroh:'S N2 P M1 G3 S' },
+    { name:'Begada', abbr:'Be', tradition:'Carnatic', aroh:'S G3 R2 G3 M1 P D2 P S', avaroh:'S N2 D2 P M1 G3 R2 S' },
+    { name:'Behag', abbr:'Be', tradition:'Carnatic', aroh:'S G3 M1 P N3 D2 N3 S', avaroh:'S N3 D2 P M2 G3 M1 G3 R2 S' },
+    { name:'Bhairavi', abbr:'Bh', tradition:'Carnatic', aroh:'S R2 G2 M1 P D2 N2 S', avaroh:'S N2 D1 P M1 G2 R2 S' },
+    { name:'Bhoopalam', abbr:'Bh', tradition:'Carnatic', aroh:'S R1 G2 P D1 S', avaroh:'S D1 P G2 R1 S' },
+    { name:'Bilahari', abbr:'Bi', tradition:'Carnatic', aroh:'S R2 G3 P D2 S', avaroh:'S N3 D2 P M1 G3 R2 S' },
+    { name:'Bowli', abbr:'Bo', tradition:'Carnatic', aroh:'S R1 G3 P D1 S', avaroh:'S N3 D1 P G3 R1 S' },
+    { name:'Brindavana Saranga', abbr:'Br', tradition:'Carnatic', aroh:'S R2 M1 P N3 S', avaroh:'S N2 P M1 R2 G2 R2 S' },
+    { name:'Chakravakam', abbr:'Ch', tradition:'Carnatic', aroh:'S R1 G3 M1 P D2 N2 S', avaroh:'S N2 D2 P M1 G3 R1 S' },
+    { name:'Chala Nattai', abbr:'Ch', tradition:'Carnatic', aroh:'S R3 G3 M1 P D3 N3 S', avaroh:'S N3 D3 P M1 G3 R3 S' },
+    { name:'Chandrajyoti', abbr:'Ch', tradition:'Carnatic', aroh:'S R1 G2 M2 P D2 S', avaroh:'S D2 P M2 G2 R1 S' },
+    { name:'Chandrakauns', abbr:'Ch', tradition:'Hindustani', aroh:'S G2 M1 D1 N3 S', avaroh:'S N3 D1 M1 G2 S' },
+    { name:'Charukesi', abbr:'Ch', tradition:'Carnatic', aroh:'S R2 G3 M1 P D1 N2 S', avaroh:'S N2 D1 P M1 G3 R2 S' },
+    { name:'Darbar', abbr:'Da', tradition:'Carnatic', aroh:'S R2 M1 P D2 N2 S', avaroh:'S N2 D2 P M1 R2 G2 G2 R2 S' },
+    { name:'Darbari Kanada', abbr:'Da', tradition:'Hindustani', aroh:'S R2 G2 M1 P D1 N2 S', avaroh:'S D1 N2 P M1 P G2 M1 R2 S' },
+    { name:'Desh', abbr:'De', tradition:'Hindustani', aroh:'S R2 M1 P N3 S', avaroh:'S N2 D2 P M1 G3 R2 S' },
+    { name:'Deva Manohari', abbr:'De', tradition:'Carnatic', aroh:'S R2 M1 P D2 N2 S', avaroh:'S N2 D2 N2 P M1 R2 S' },
+    { name:'Devagandhari', abbr:'De', tradition:'Carnatic', aroh:'S R2 M1 P D2 S', avaroh:'S N3 D2 P M1 G3 R2 S' },
+    { name:'Dhanyasi', abbr:'Dh', tradition:'Carnatic', aroh:'S G2 M1 P N2 S', avaroh:'S N2 D1 P M1 G2 R1 S' },
+    { name:'Dharmavati', abbr:'Dh', tradition:'Carnatic', aroh:'S R2 G2 M2 P D2 N3 S', avaroh:'S N3 D2 P M2 G2 R2 S' },
+    { name:'Dwijavanti', abbr:'Dw', tradition:'Carnatic', aroh:'S R2 G3 M1 P D2 S', avaroh:'S N2 D2 P M1 G3 M1 R2 G2 R2 S' },
+    { name:'Gambheera Nattai', abbr:'Ga', tradition:'Carnatic', aroh:'S G3 M1 P N3 S', avaroh:'S N3 P M1 G3 S' },
+    { name:'Ganamoorthi', abbr:'Ga', tradition:'Carnatic', aroh:'S R1 G1 M1 P D1 N3 S', avaroh:'S N3 D1 P M1 G1 R1 S' },
+    { name:'Gowlai', abbr:'Go', tradition:'Carnatic', aroh:'S R1 M1 P N3 S', avaroh:'S N3 P M1 R1 G3 M1 R1 S' },
+    { name:'Gowri Manohari', abbr:'Go', tradition:'Carnatic', aroh:'S R2 G2 M1 P D2 N3 S', avaroh:'S N3 D2 P M1 G2 R2 S' },
+    { name:'Hamir Kalyani', abbr:'Ha', tradition:'Carnatic', aroh:'S P M2 P D2 N3 S', avaroh:'S N3 D2 P M2 M1 G3 P M1 R2 S' },
+    { name:'Hamsadwani', abbr:'Ha', tradition:'Carnatic', aroh:'S R2 G3 P N3 S', avaroh:'S N3 P G3 R2 S' },
+    { name:'Hamsanadam', abbr:'Ha', tradition:'Carnatic', aroh:'S R2 M2 P N3 S', avaroh:'S N3 P M2 R2 S' },
+    { name:'Hamsanandi', abbr:'Ha', tradition:'Carnatic', aroh:'S R1 G3 M2 D2 N3 S', avaroh:'S N3 D2 M2 G3 R1 S' },
+    { name:'Hari Kambhoji', abbr:'Ha', tradition:'Carnatic', aroh:'S R2 G3 M1 P D2 N2 S', avaroh:'S N2 D2 P M1 G3 R2 S' },
+    { name:'Hemavati', abbr:'He', tradition:'Carnatic', aroh:'S R2 G2 M2 P D2 N2 S', avaroh:'S N2 D2 P M2 G2 R2 S' },
+    { name:'Hindolam', abbr:'Hi', tradition:'Carnatic', aroh:'S G2 M1 D1 N2 S', avaroh:'S N2 D1 M1 G2 S' },
+    { name:'Huseni', abbr:'Hu', tradition:'Carnatic', aroh:'S R2 G2 M1 P N2 D2 N2 S', avaroh:'S N2 D1 P M1 G2 R2 S' },
+    { name:'Jaganmohini', abbr:'Ja', tradition:'Carnatic', aroh:'S G3 M1 P N3 S', avaroh:'S N3 P M1 G3 R1 S' },
+    { name:'Janaranjani', abbr:'Ja', tradition:'Carnatic', aroh:'S R2 G3 M1 P D2 P N3 S', avaroh:'S D2 P M1 R2 S' },
+    { name:'Jayanthashri', abbr:'Ja', tradition:'Carnatic', aroh:'S G2 M1 D1 N2 S', avaroh:'S N2 D1 M1 P M1 G2 S' },
+    { name:'Kadanakuthoohalam', abbr:'Ka', tradition:'Carnatic', aroh:'S R2 M1 D2 N3 G3 P S', avaroh:'S N3 D2 P M1 G3 R2 S' },
+    { name:'Kalavati', abbr:'Ka', tradition:'Carnatic', aroh:'S R2 M1 P D2 S', avaroh:'S D2 P M1 R2 S' },
+    { name:'Kalyana Vasantham', abbr:'Ka', tradition:'Carnatic', aroh:'S G2 M1 D1 N3 S', avaroh:'S N3 D1 P M1 G2 R2 S' },
+    { name:'Kalyani', abbr:'Ka', tradition:'Carnatic', aroh:'S R2 G3 M2 P D2 N3 S', avaroh:'S N3 D2 P M2 G3 R2 S' },
+    { name:'Kamala Manohari', abbr:'Ka', tradition:'Carnatic', aroh:'S G3 M1 P N3 S', avaroh:'S N3 D2 P M1 G3 S' },
+    { name:'Kambhoji', abbr:'Ka', tradition:'Carnatic', aroh:'S R2 G3 M1 P D2 S', avaroh:'S N2 D2 P M1 G3 R2 S' },
+    { name:'Kanada', abbr:'Ka', tradition:'Carnatic', aroh:'S R2 G2 M1 D2 N2 S', avaroh:'S N2 P M1 G2 M1 R2 S' },
+    { name:'Kannada', abbr:'Ka', tradition:'Carnatic', aroh:'S G3 M1 P M1 D2 N3 S', avaroh:'S N3 S D2 P M1 G3 M1 R2 S' },
+    { name:'Kannada Gowlai', abbr:'Ka', tradition:'Carnatic', aroh:'S R2 G2 M1 P N2 S', avaroh:'S N2 D2 P M1 G2 S' },
+    { name:'Kapi', abbr:'Ka', tradition:'Carnatic', aroh:'S R2 M1 P N3 S', avaroh:'S N2 D2 N2 P M1 G2 R2 S' },
+    { name:'Kharaharapriya', abbr:'Kh', tradition:'Carnatic', aroh:'S R2 G2 M1 P D2 N2 S', avaroh:'S N2 D2 P M1 G2 R2 S' },
+    { name:'Karna Ranjani', abbr:'Ka', tradition:'Carnatic', aroh:'S R2 G2 M1 P D2 S', avaroh:'S N2 D2 P M1 G2 R2 S' },
+    { name:'Kedara Gowlai', abbr:'Ke', tradition:'Carnatic', aroh:'S R2 M1 P N2 S', avaroh:'S N2 D2 P M1 G3 R2 S' },
+    { name:'Kedaram', abbr:'Ke', tradition:'Carnatic', aroh:'S M1 G3 M1 P N3 S', avaroh:'S N3 P M1 G3 R2 S' },
+    { name:'Keeravani', abbr:'Ke', tradition:'Carnatic', aroh:'S R2 G2 M1 P D1 N3 S', avaroh:'S N3 D1 P M1 G2 R2 S' },
+    { name:'Khamas', abbr:'Kh', tradition:'Carnatic', aroh:'S M1 G3 M1 P D2 N2 S', avaroh:'S N2 D2 P M1 G3 R2 S' },
+    { name:'Kuntalavarali', abbr:'Ku', tradition:'Carnatic', aroh:'S M1 P D2 N2 S', avaroh:'S N2 D2 P M1 S' },
+    { name:'Kurinji', abbr:'Ku', tradition:'Carnatic', aroh:'S N3 S R2 G3 M1 P D2', avaroh:'D2 P M1 G3 R2 S N3 S' },
+    { name:'Lalitha', abbr:'La', tradition:'Carnatic', aroh:'S R1 G3 M1 D1 N3 S', avaroh:'S N3 D1 M1 G3 R1 S' },
+    { name:'Lathangi', abbr:'La', tradition:'Carnatic', aroh:'S R2 G3 M2 P D1 N3 S', avaroh:'S N3 D1 P M2 G3 R2 S' },
+    { name:'Maand', abbr:'Ma', tradition:'Carnatic', aroh:'S G3 M1 P D2 S', avaroh:'S N3 D2 P M1 G3 R2 S' },
+    { name:'Madhuvanti', abbr:'Ma', tradition:'Hindustani', aroh:'S G2 M2 P N3 S', avaroh:'S N3 D2 P M2 G2 R2 S' },
+    { name:'Madhyamavati', abbr:'Ma', tradition:'Carnatic', aroh:'S R2 M1 P N2 S', avaroh:'S N2 P M1 R2 S' },
+    { name:'Malahari', abbr:'Ma', tradition:'Carnatic', aroh:'S R1 M1 P D1 S', avaroh:'S D1 P M1 G3 R1 S' },
+    { name:'Malayamarutham', abbr:'Ma', tradition:'Carnatic', aroh:'S R1 G3 P D2 N2 S', avaroh:'S N2 D2 P G3 R1 S' },
+    { name:'Mandari', abbr:'Ma', tradition:'Carnatic', aroh:'S R1 G3 M2 P N3 S', avaroh:'S N3 P M2 G3 R1 S' },
+    { name:'Manirangu', abbr:'Ma', tradition:'Carnatic', aroh:'S R2 M1 P N2 S', avaroh:'S N2 P M1 G2 R2 S' },
+    { name:'Mayamalavagowlai', abbr:'Ma', tradition:'Carnatic', aroh:'S R1 G3 M1 P D1 N3 S', avaroh:'S N3 D1 P M1 G3 R1 S' },
+    { name:'Mohana Kalyani', abbr:'Mo', tradition:'Carnatic', aroh:'S R2 G3 P D2 S', avaroh:'S N3 D2 P M2 G3 R2 S' },
+    { name:'Mohanam', abbr:'Mo', tradition:'Carnatic', aroh:'S R2 G3 P D2 S', avaroh:'S D2 P G3 R2 S' },
+    { name:'Mukhari', abbr:'Mu', tradition:'Carnatic', aroh:'S R2 M1 P N2 D1 S', avaroh:'S N2 D1 P M1 G2 R2 S' },
+    { name:'Nadanamakriya', abbr:'Na', tradition:'Carnatic', aroh:'S R1 G3 M1 P D1 N3', avaroh:'N3 D1 P M1 G3 R1 S N3' },
+    { name:'Nagaswarali', abbr:'Na', tradition:'Carnatic', aroh:'S G3 M1 P D2 S', avaroh:'S D2 P M1 G3 S' },
+    { name:'Nalinakanthi', abbr:'Na', tradition:'Carnatic', aroh:'S G3 R2 M1 P N3 S', avaroh:'S N3 P M1 G3 R2 S' },
+    { name:'Nasikabhooshani', abbr:'Na', tradition:'Carnatic', aroh:'S R3 G3 M2 P D2 N2 S', avaroh:'S N2 D2 P M2 G3 R3 S' },
+    { name:'Natabhairavi', abbr:'Na', tradition:'Carnatic', aroh:'S R2 G2 M1 P D1 N2 S', avaroh:'S N2 D1 P M1 G2 R2 S' },
+    { name:'Nattai', abbr:'Na', tradition:'Carnatic', aroh:'S R3 G3 M1 P D3 N3 S', avaroh:'S N3 P M1 R3 S' },
+    { name:'Nattai Kurinji', abbr:'Na', tradition:'Carnatic', aroh:'S R2 G3 M1 N2 D2 N2 P D2 N2 S', avaroh:'S N2 D2 M1 G3 M1 P G3 R2 S' },
+    { name:'Navarasa Kanada', abbr:'Na', tradition:'Carnatic', aroh:'S G2 M1 P S', avaroh:'S N2 D2 M1 G2 R2 S' },
+    { name:'Nayaki', abbr:'Na', tradition:'Carnatic', aroh:'S R2 M1 P D2 N2 D2 P S', avaroh:'S N2 D2 P M1 R2 G2 R2 S' },
+    { name:'Neelambari', abbr:'Ne', tradition:'Carnatic', aroh:'S R2 G3 M1 P D2 P N3 S', avaroh:'S N3 P M1 G3 R2 G3 S' },
+    { name:'Neethimathi', abbr:'Ne', tradition:'Carnatic', aroh:'S R2 G2 M2 P D3 N3 S', avaroh:'S N3 D3 P M2 G2 R2 S' },
+    { name:'Pantuvarali', abbr:'Pa', tradition:'Carnatic', aroh:'S R1 G3 M2 P D1 N3 S', avaroh:'S N3 D1 P M2 G3 R1 S' },
+    { name:'Poornachandrika', abbr:'Po', tradition:'Carnatic', aroh:'S R2 G3 M1 P D2 P S', avaroh:'S N3 P D2 P M1 G3 R2 S' },
+    { name:'Poorvikalyani', abbr:'Po', tradition:'Carnatic', aroh:'S R1 G3 M2 P D2 N3 S', avaroh:'S N3 D2 P M2 G3 R1 S' },
+    { name:'Punnagavarali', abbr:'Pu', tradition:'Carnatic', aroh:'N2 S R1 G2 M1 P D1 N2', avaroh:'N2 D1 P M1 G2 R1 S N2' },
+    { name:'Ramapriya', abbr:'Ra', tradition:'Carnatic', aroh:'S R1 G3 M2 P D2 N2 S', avaroh:'S N2 D2 P M2 G3 R1 S' },
+    { name:'Ranjani', abbr:'Ra', tradition:'Carnatic', aroh:'S R2 G2 M2 D2 S', avaroh:'S N3 D2 M2 G2 S' },
+    { name:'Rasikapriya', abbr:'Ra', tradition:'Carnatic', aroh:'S R3 G3 M2 P D3 N3 S', avaroh:'S N3 D3 P M2 G3 R3 S' },
+    { name:'Rathipathipriya', abbr:'Ra', tradition:'Carnatic', aroh:'S R2 G2 P N3 S', avaroh:'S N3 P G2 R2 S' },
+    { name:'Reethigowlai', abbr:'Re', tradition:'Carnatic', aroh:'S G2 R2 G2 M1 N2 D2 M1 N2 N2 S', avaroh:'S N2 D2 M1 G2 M1 P M1 G2 R2 S' },
+    { name:'Revagupti', abbr:'Re', tradition:'Carnatic', aroh:'S R1 G3 P D1 S', avaroh:'S D1 P G3 R1 S' },
+    { name:'Revati', abbr:'Re', tradition:'Carnatic', aroh:'S R1 M1 P N2 S', avaroh:'S N2 P M1 R1 S' },
+    { name:'Sahana', abbr:'Sa', tradition:'Carnatic', aroh:'S R2 G3 M1 P M1 D2 N2 S', avaroh:'S N2 D2 P M1 G3 M1 R2 G3 R2 S' },
+    { name:'Sama', abbr:'Sa', tradition:'Carnatic', aroh:'S R2 M1 P D2 S', avaroh:'S D2 P M1 G3 R2 S' },
+    { name:'Saramati', abbr:'Sa', tradition:'Carnatic', aroh:'S R2 G2 M1 P D1 N2 S', avaroh:'S N2 D1 M1 G2 S' },
+    { name:'Saranga', abbr:'Sa', tradition:'Carnatic', aroh:'S R2 G3 M2 P D2 N3 S', avaroh:'S N3 D2 P M2 R2 G3 M1 R2 S' },
+    { name:'Sarasangi', abbr:'Sa', tradition:'Carnatic', aroh:'S R2 G3 M1 P D1 N3 S', avaroh:'S N3 D1 P M1 G3 R2 S' },
+    { name:'Saraswathi', abbr:'Sa', tradition:'Carnatic', aroh:'S R2 M2 P D2 S', avaroh:'S N2 D2 P M2 R2 S' },
+    { name:'Saveri', abbr:'Sa', tradition:'Carnatic', aroh:'S R1 M1 P D1 S', avaroh:'S N3 D1 P M1 G3 R1 S' },
+    { name:'Senjurutti', abbr:'Se', tradition:'Carnatic', aroh:'D2 S R2 G3 M1 P D2 N2', avaroh:'N2 D2 P M1 G3 R2 S N2 D2 S' },
+    { name:'Shankarabaranam', abbr:'Sh', tradition:'Carnatic', aroh:'S R2 G3 M1 P D2 N3 S', avaroh:'S N3 D2 P M1 G3 R2 S' },
+    { name:'Shanmukhapriya', abbr:'Sh', tradition:'Carnatic', aroh:'S R2 G2 M2 P D1 N2 S', avaroh:'S N2 D1 P M2 G2 R2 S' },
+    { name:'Shri Ragam', abbr:'Sh', tradition:'Carnatic', aroh:'S R2 M1 P N2 S', avaroh:'S N2 P D2 N2 P M1 R2 G2 R2 S' },
+    { name:'Simhendramadhyamam', abbr:'Si', tradition:'Carnatic', aroh:'S R2 G2 M2 P D1 N3 S', avaroh:'S N3 D1 P M2 G2 R2 S' },
+    { name:'Sindhu Bhairavi', abbr:'Si', tradition:'Carnatic', aroh:'S R2 G2 M1 G2 P D1 N2 S', avaroh:'S N2 D1 P M1 G2 R1 S' },
+    { name:'Sivaranjani', abbr:'Si', tradition:'Carnatic', aroh:'S R2 G2 P D2 S', avaroh:'S D2 P G2 R2 S' },
+    { name:'Sowrashtram', abbr:'So', tradition:'Carnatic', aroh:'S R1 G3 M1 P M1 D2 N3 S', avaroh:'S N3 D2 P M1 G3 R1 S' },
+    { name:'Sriranjani', abbr:'Sr', tradition:'Carnatic', aroh:'S R2 G2 M1 D2 N2 S', avaroh:'S N2 D2 M1 G2 R2 S' },
+    { name:'Subha Pantuvarali', abbr:'Su', tradition:'Carnatic', aroh:'S R1 G2 M2 P D1 N3 S', avaroh:'S N3 D1 P M2 G2 R1 S' },
+    { name:'Suddha Dhanyasi', abbr:'Su', tradition:'Carnatic', aroh:'S G2 M1 P N2 S', avaroh:'S N2 P M1 G2 S' },
+    { name:'Suddha Saveri', abbr:'Su', tradition:'Carnatic', aroh:'S R2 M1 P D2 S', avaroh:'S D2 P M1 R2 S' },
+    { name:'Sumanesaranjani', abbr:'Su', tradition:'Carnatic', aroh:'S G2 M1 P N3 S', avaroh:'S N3 P M1 G2 S' },
+    { name:'Sunadavinodini', abbr:'Su', tradition:'Carnatic', aroh:'S G3 M2 D2 N3 S', avaroh:'S N3 D2 M2 G3 S' },
+    { name:'Surutti', abbr:'Su', tradition:'Carnatic', aroh:'S R2 M1 P N2 S', avaroh:'S N2 D2 P M1 G3 P M1 R2 S' },
+    { name:'Surya', abbr:'Su', tradition:'Carnatic', aroh:'S G3 M1 D1 N3 S', avaroh:'S N3 D1 M1 G3 S' },
+    { name:'Thilang', abbr:'Th', tradition:'Carnatic', aroh:'S G3 M1 P N3 S', avaroh:'S N2 P M1 G3 S' },
+    { name:'Thodi', abbr:'Th', tradition:'Carnatic', aroh:'S R1 G2 M1 P D1 N2 S', avaroh:'S N2 D1 P M1 G2 R1 S' },
+    { name:'Vachaspati', abbr:'Va', tradition:'Carnatic', aroh:'S R2 G3 M2 P D2 N2 S', avaroh:'S N2 D2 P M2 G3 R2 S' },
+    { name:'Valaji', abbr:'Va', tradition:'Carnatic', aroh:'S G3 P D2 N2 S', avaroh:'S N2 D2 P G3 S' },
+    { name:'Varali', abbr:'Va', tradition:'Carnatic', aroh:'S G1 R1 G1 M2 P D1 N3 S', avaroh:'S N3 D1 P M2 G1 R1 S' },
+    { name:'Varamu', abbr:'Va', tradition:'Carnatic', aroh:'S R2 G2 M1 D2 N3 S', avaroh:'S N3 D2 M1 G2 R2 S' },
+    { name:'Vasantha', abbr:'Va', tradition:'Carnatic', aroh:'S M1 G3 M1 D2 N3 S', avaroh:'S N3 D2 M1 G3 R1 S' },
+    { name:'Vasanthi', abbr:'Va', tradition:'Carnatic', aroh:'S R1 G3 P D1 S', avaroh:'S D1 P G3 R1 S' },
+    { name:'Vijayanagari', abbr:'Vi', tradition:'Carnatic', aroh:'S R2 G2 M2 P D2 S', avaroh:'S D2 P M2 G2 R2 S' },
+    { name:'Yadukula Kambhoji', abbr:'Ya', tradition:'Carnatic', aroh:'S R2 M1 P D2 S', avaroh:'S N2 D2 P M1 G3 R2 S' },
+    { name:'Yamuna Kalyani', abbr:'Ya', tradition:'Carnatic', aroh:'S R2 G3 M2 P D2 S', avaroh:'S D2 P M2 P G3 M1 R2 S' },
+    { name:'Major Scale', abbr:'Ma', tradition:'Western', aroh:'S R2 G3 M1 P D2 N3 S', avaroh:'S N3 D2 P M1 G3 R2 S' },
+    { name:'Natural Minor', abbr:'Na', tradition:'Western', aroh:'S R2 G2 M1 P D1 N2 S', avaroh:'S N2 D1 P M1 G2 R2 S' },
+    { name:'Harmonic Minor', abbr:'Ha', tradition:'Western', aroh:'S R2 G2 M1 P D1 N3 S', avaroh:'S N3 D1 P M1 G2 R2 S' },
+    { name:'Melodic Minor', abbr:'Me', tradition:'Western', aroh:'S R2 G2 M1 P D2 N3 S', avaroh:'S N2 D1 P M1 G2 R2 S' },
+    { name:'Dorian Mode', abbr:'Do', tradition:'Western', aroh:'S R2 G2 M1 P D2 N2 S', avaroh:'S N2 D2 P M1 G2 R2 S' },
+    { name:'Mixolydian Mode', abbr:'Mi', tradition:'Western', aroh:'S R2 G3 M1 P D2 N2 S', avaroh:'S N2 D2 P M1 G3 R2 S' },
+    { name:'Major Pentatonic', abbr:'Ma', tradition:'Western', aroh:'S R2 G3 P D2 S', avaroh:'S D2 P G3 R2 S' },
+    { name:'Minor Pentatonic', abbr:'Mi', tradition:'Western', aroh:'S G2 M1 P N2 S', avaroh:'S N2 P M1 G2 S' }
+  ];
+
+
+  function getNoteClass(n) {
+    if (/[A-Z][1]/.test(n)) return 'style="background:rgba(251,146,60,0.12);color:#fb923c;border:1px solid rgba(251,146,60,0.25)"';
+    if (/[A-Z][3]/.test(n)) return 'style="background:rgba(167,139,250,0.12);color:#c4b5fd;border:1px solid rgba(167,139,250,0.25)"';
+    if (/[A-Z][2]/.test(n)) return 'style="background:rgba(34,211,238,0.10);color:#67e8f9;border:1px solid rgba(34,211,238,0.22)"';
+    return 'style="background:rgba(255,255,255,0.06);color:#94a3b8;border:1px solid rgba(255,255,255,0.10)"';
+  }
+
+  let toneSynth = null;
+  let toneVibrato = null;
+  
+  async function initTone() {
+    if (!toneSynth) {
+      await Tone.start();
+      toneVibrato = new Tone.Vibrato(5, 0.1).toDestination();
+      toneSynth = new Tone.FMSynth({
+        harmonicity: 1,
+        modulationIndex: 1.5,
+        oscillator: { type: 'sine' },
+        modulation: { type: 'triangle' },
+        envelope: { attack: 0.1, decay: 0.2, sustain: 0.8, release: 1.5 }
+      }).connect(toneVibrato);
+    }
+  }
+
+  function setupTuner() {
+    const btnToggle = document.getElementById('btn-tuner-toggle');
+    const noteSelect = document.getElementById('tuner-note');
+    const octaveSelect = document.getElementById('tuner-octave');
+    let tunerSynth = null;
+    let isPlaying = false;
+
+    if (!btnToggle || !noteSelect || !octaveSelect) return;
+
+    const playOrUpdateTuner = async () => {
+      if (!isPlaying) return;
+      await initTone();
+      const note = noteSelect.value + octaveSelect.value;
+      if (!tunerSynth) {
+        tunerSynth = new Tone.FMSynth({
+          harmonicity: 1,
+          modulationIndex: 1.5,
+          oscillator: { type: 'sine' },
+          modulation: { type: 'triangle' },
+          envelope: { attack: 0.5, decay: 0, sustain: 1, release: 1 }
+        }).connect(toneVibrato);
+        tunerSynth.triggerAttack(note);
+      } else {
+        tunerSynth.setNote(note);
+      }
+    };
+
+    btnToggle.addEventListener('click', async () => {
+      isPlaying = !isPlaying;
+      if (isPlaying) {
+        btnToggle.textContent = 'Stop Pitch';
+        btnToggle.classList.add('active');
+        btnToggle.style.background = '#ef4444'; // Red for stop
+        btnToggle.style.borderColor = '#ef4444';
+        await playOrUpdateTuner();
+      } else {
+        btnToggle.textContent = 'Play Pitch';
+        btnToggle.classList.remove('active');
+        btnToggle.style.background = '';
+        btnToggle.style.borderColor = '';
+        if (tunerSynth) {
+          tunerSynth.triggerRelease();
+          tunerSynth.dispose();
+          tunerSynth = null;
+        }
+      }
+    });
+
+    noteSelect.addEventListener('change', playOrUpdateTuner);
+    octaveSelect.addEventListener('change', playOrUpdateTuner);
+  }
+
+  function getToneFreq(n, isAscending, currentOctaveOffset) {
+    const scaleSelect = document.getElementById('ragam-scale-select');
+    const baseScaleName = scaleSelect ? scaleSelect.value : 'C4';
+    const midiMap = {
+      'C3':48, 'C#3':49, 'D3':50, 'D#3':51, 'E3':52, 'F3':53, 'F#3':54, 'G3':55, 'G#3':56, 'A3':57, 'A#3':58, 'B3':59,
+      'C4':60, 'C#4':61, 'D4':62, 'D#4':63, 'E4':64, 'F4':65, 'F#4':66, 'G4':67, 'G#4':68, 'A4':69
+    };
+    const baseMidi = midiMap[baseScaleName] || 60;
+    const offsets = {'S':0, 'R1':1, 'R2':2, 'G1':2, 'G2':3, 'R3':3, 'G3':4, 'M1':5, 'M2':6, 'P':7, 'D1':8, 'D2':9, 'N1':9, 'N2':10, 'D3':10, 'N3':11};
+    const offset = offsets[n] !== undefined ? offsets[n] : 0;
+    
+    return Tone.Frequency(baseMidi + offset + currentOctaveOffset, "midi").toFrequency();
+  }
+
+  let activeScalePart = null;
+
+  async function playScale(scaleString, isAscending, buttonEl) {
+    await initTone();
+    
+    // Stop previous playbacks
+    if (activeScalePart) { activeScalePart.stop(); activeScalePart.dispose(); }
+    Tone.Transport.stop();
+    document.querySelectorAll('.note-badge.playing').forEach(b => b.classList.remove('playing'));
+
+    const notes = scaleString.split(' ').filter(n => n);
+    let currentOctaveOffset = 0;
+    let lastOffset = -1;
+    const offsets = {'S':0, 'R1':1, 'R2':2, 'G1':2, 'G2':3, 'R3':3, 'G3':4, 'M1':5, 'M2':6, 'P':7, 'D1':8, 'D2':9, 'N1':9, 'N2':10, 'D3':10, 'N3':11};
+
+    const container = buttonEl ? buttonEl.closest('div').nextElementSibling : null;
+    const badges = container ? container.querySelectorAll('.note-badge') : [];
+
+    const sequenceData = notes.map((n, idx) => {
+      const offset = offsets[n] !== undefined ? offsets[n] : 0;
+      if (isAscending && offset <= lastOffset) currentOctaveOffset += 12;
+      else if (!isAscending && idx === 0 && offset === 0) currentOctaveOffset = 12;
+      else if (!isAscending && offset > lastOffset && lastOffset !== -1) currentOctaveOffset -= 12;
+      lastOffset = offset;
+      
+      const freq = getToneFreq(n, isAscending, currentOctaveOffset);
+      return { time: idx * 0.5, note: freq, badge: badges[idx] };
+    });
+
+    activeScalePart = new Tone.Part((time, value) => {
+      toneSynth.triggerAttackRelease(value.note, 0.4, time);
+      if (value.badge) {
+        Tone.Draw.schedule(() => {
+          document.querySelectorAll('.note-badge.playing').forEach(b => b.classList.remove('playing'));
+          value.badge.classList.add('playing');
+        }, time);
+        Tone.Draw.schedule(() => {
+          value.badge.classList.remove('playing');
+        }, time + 0.45);
+      }
+    }, sequenceData).start(0);
+
+    Tone.Transport.start();
+  }
+
+  function getNoteWestern(carnaticNote) {
+    const scaleSelect = document.getElementById('ragam-scale-select');
+    const baseScaleName = scaleSelect ? scaleSelect.value : 'C4';
+    const chromatic = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const midiMap = {
+      'C3':0, 'C#3':1, 'D3':2, 'D#3':3, 'E3':4, 'F3':5, 'F#3':6, 'G3':7, 'G#3':8, 'A3':9, 'A#3':10, 'B3':11,
+      'C4':0, 'C#4':1, 'D4':2, 'D#4':3, 'E4':4, 'F4':5, 'F#4':6, 'G4':7, 'G#4':8, 'A4':9
+    };
+    const basePitchClass = midiMap[baseScaleName] || 0;
+    const offsets = {'S':0, 'R1':1, 'R2':2, 'G1':2, 'G2':3, 'R3':3, 'G3':4, 'M1':5, 'M2':6, 'P':7, 'D1':8, 'D2':9, 'N1':9, 'N2':10, 'D3':10, 'N3':11};
+    const offset = offsets[carnaticNote] !== undefined ? offsets[carnaticNote] : 0;
+    const pitchClass = (basePitchClass + offset) % 12;
+    return chromatic[pitchClass];
+  }
+
+  window.playSingleNote = async function(n, isHigh) {
+    await initTone();
+    if (activeScalePart) { activeScalePart.stop(); activeScalePart.dispose(); }
+    Tone.Transport.stop();
+    
+    let octaveOffset = 0;
+    const offsets = {'S':0, 'R1':1, 'R2':2, 'G1':2, 'G2':3, 'R3':3, 'G3':4, 'M1':5, 'M2':6, 'P':7, 'D1':8, 'D2':9, 'N1':9, 'N2':10, 'D3':10, 'N3':11};
+    if (isHigh && offsets[n] === 0) octaveOffset = 12;
+    else if (isHigh && offsets[n] > 0) octaveOffset = 12;
+    
+    const freq = getToneFreq(n, true, octaveOffset);
+    toneSynth.triggerAttackRelease(freq, 0.5);
+  };
+
+  function renderNoteBadges(scale) {
+    const carFullNames = {
+      'S': 'Sa', 'R1': 'Ri1', 'R2': 'Ri2', 'G1': 'Ga1',
+      'G2': 'Ga2', 'R3': 'Ri3', 'G3': 'Ga3', 'M1': 'Ma1', 'M2': 'Ma2',
+      'P': 'Pa', 'D1': 'Dha1', 'D2': 'Dha2', 'N1': 'Ni1',
+      'N2': 'Ni2', 'D3': 'Dha3', 'N3': 'Ni3'
+    };
+    const parts = scale.split(' ').filter(n => n);
+    return parts.map((n, idx) => {
+      const west = getNoteWestern(n);
+      const car = carFullNames[n] || n;
+      const isHigh = idx > 0 && n === 'S';
+      return `<span class="note-badge" ${getNoteClass(n)} onclick="event.stopPropagation(); window.playSingleNote('${n}', ${isHigh})"><div>${car}</div><span class="sub-label">${west}</span></span>`;
+    }).join('');
+  }
+
+  let customRagams = [];
+
+  function renderRagamList(query) {
+    const listEl = document.getElementById('ragam-list');
+    if (!listEl) return;
+    
+    // Support filtering by tradition using filter pills
+    const activeTraditionBtn = document.querySelector('.tradition-filter-btn.active');
+    const filterTradition = activeTraditionBtn ? activeTraditionBtn.dataset.tradition : 'all';
+
+    const q = (query || '').toLowerCase().trim();
+    const combined = [...RAGAM_DATA, ...customRagams];
+
+    const filtered = combined.filter(r => {
+      if (filterTradition !== 'all' && (r.tradition || '').toLowerCase() !== filterTradition) return false;
+      return !q || r.name.toLowerCase().includes(q) || r.tradition.toLowerCase().includes(q) || (r.mood || '').toLowerCase().includes(q);
+    });
+    listEl.innerHTML = '';
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div style="padding:40px;text-align:center;color:#334155;font-size:0.875rem">No ragams match your search.</div>';
+      return;
+    }
+
+    filtered.forEach((r, i) => {
+      const row = document.createElement('div');
+      row.className = 'ragam-row';
+      const id = 'ragam-' + i;
+      
+      const t = (r.tradition || '').toLowerCase();
+      let tradColor = '#94a3b8';
+      let tradBg = 'rgba(255,255,255,0.05)';
+      if (t === 'carnatic') { tradColor = '#fb923c'; tradBg = 'rgba(251,146,60,0.1)'; }
+      else if (t === 'hindustani') { tradColor = '#22d3ee'; tradBg = 'rgba(34,211,238,0.1)'; }
+      else if (t === 'western') { tradColor = '#c4b5fd'; tradBg = 'rgba(167,139,250,0.1)'; }
+
+      row.innerHTML = `
+        <button class="ragam-toggle" aria-expanded="false" aria-controls="${id}">
+          <div class="ragam-abbr" style="background:${tradBg}; color:${tradColor}; border:1px solid ${tradColor}">
+            ${r.abbr || r.name.slice(0, 2)}
+          </div>
+          <div class="ragam-info">
+            <div class="ragam-name-row">
+              <span class="ragam-name">${esc(r.name)}</span>
+              <span class="ragam-tradition-badge" style="background:${tradBg}; color:${tradColor}">${esc(r.tradition)}</span>
+            </div>
+            ${r.notes ? `<div class="ragam-system">${esc(r.notes)}</div>` : ''}
+          </div>
+          <svg class="ragam-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+        <div class="ragam-detail" id="${id}" style="display:none">
+          <div>
+            <div class="ragam-scale-label" style="display:flex; justify-content:space-between; align-items:center; padding-right:16px;">
+              <span>${t === 'western' ? 'Scale Notes (Ascending)' : 'Aroh (Ascending)'}</span>
+              <button class="btn-play-scale btn btn-ghost btn-sm" data-scale="${r.aroh}" data-dir="asc" title="Play Aroh">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              </button>
+            </div>
+            <div class="ragam-scale-notes">${renderNoteBadges(r.aroh)}</div>
+          </div>
+          <div>
+            <div class="ragam-scale-label" style="display:flex; justify-content:space-between; align-items:center; padding-right:16px;">
+              <span>${t === 'western' ? 'Scale Notes (Descending)' : 'Avaroh (Descending)'}</span>
+              <button class="btn-play-scale btn btn-ghost btn-sm" data-scale="${r.avaroh}" data-dir="desc" title="Play Avaroh">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              </button>
+            </div>
+            <div class="ragam-scale-notes">${renderNoteBadges(r.avaroh)}</div>
+          </div>
+          <div class="ragam-metadata">
+            ${r.time ? `<span><strong>Time:</strong> ${r.time}</span>` : ''}
+            ${r.mood ? `<span><strong>Mood:</strong> ${r.mood}</span>` : ''}
+          </div>
+          <div class="ragam-desc">${r.notes || ''}</div>
+        </div>
+      `;
+      const btn = row.querySelector('.ragam-toggle');
+      const detail = row.querySelector('.ragam-detail');
+      btn.addEventListener('click', () => {
+        const isOpen = row.classList.toggle('open');
+        detail.style.display = isOpen ? 'grid' : 'none';
+        btn.setAttribute('aria-expanded', isOpen);
+      });
+      detail.querySelectorAll('.btn-play-scale').forEach(pBtn => {
+        pBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          playScale(pBtn.dataset.scale, pBtn.dataset.dir === 'asc');
+        });
+      });
+      listEl.appendChild(row);
+    });
   }
 
   async function confirmCreateSetlist() {
@@ -1552,10 +2056,32 @@
   async function loadSong(id, data) {
     if (el.naadanModal) { el.naadanModal.style.cssText = ''; el.naadanModal.classList.remove('open'); }
     currentSongId = id;
-    song = data;
+    
+    // Deep linking route update: use pushState so back button works, unless already on this song
+    if (window.location.hash !== `#song/${id}`) {
+      history.pushState({ screen: 'editor' }, '', `#song/${id}`);
+    }
+
+    if (data) {
+      song = data;
+    } else {
+      // Try fetch from memory (allSongs) or cloud
+      const found = allSongs.find(s => s.id === id);
+      if (found) {
+        song = found;
+      } else if (db) {
+        try {
+          const doc = await db.collection('songs').doc(id).get();
+          if (doc.exists) song = doc.data();
+        } catch(e) {}
+      }
+    }
+    
+    if (!song) return; // Fallback handled
+    
     restoreUi();
     renderEditor();
-    showScreen('editor');
+    showScreen('editor', false);
 
     // Subscribe to real-time updates for THIS song (other-device changes only)
     if (window.songUnsub) window.songUnsub();
@@ -2112,6 +2638,10 @@ The [Em]hour I [D]first be[G]lieved`;
       if (line) line.classList.remove('drag-over-top', 'drag-over-bottom');
     });
 
+    // Line management
+    safeBind('#btn-add-line', 'click', addLine);
+    safeBind('#btn-add-section', 'click', addSection);
+
     // Selection bar actions
     safeBind('#btn-sel-up', 'click', moveSelectedUp);
     safeBind('#btn-sel-down', 'click', moveSelectedDown);
@@ -2189,9 +2719,35 @@ The [Em]hour I [D]first be[G]lieved`;
       });
     }
 
-    // Setlist Events
-    el.homeTabSongs.addEventListener('click', () => switchHomeTab('songs'));
-    el.homeTabSetlists.addEventListener('click', () => switchHomeTab('setlists'));
+    // Home Nav Events (Desktop & Mobile)
+    ['songs', 'setlists', 'violin'].forEach(tabName => {
+      document.querySelectorAll(`[data-tab="${tabName}"]`).forEach(btn => {
+        btn.addEventListener('click', () => switchHomeTab(tabName));
+      });
+    });
+
+    // Global New button
+    const btnHomeNew = document.getElementById('btn-home-new');
+    if (btnHomeNew) {
+      btnHomeNew.addEventListener('click', () => {
+        if (activeHomeTab === 'songs') newSheet();
+        else if (activeHomeTab === 'setlists') createNewSetlist();
+        else if (activeHomeTab === 'violin') {
+           // We had an Add Ragam modal, but it was lost. We'll just show a toast for now.
+           toast('Custom Ragams coming soon!', 'info');
+        }
+      });
+    }
+
+    // Tradition Filter Pills
+    document.querySelectorAll('.tradition-filter-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.tradition-filter-btn').forEach(b => b.classList.remove('active'));
+        e.target.classList.add('active');
+        renderRagamList(el.homeSearch ? el.homeSearch.value : '');
+      });
+    });
+
     safeBind('#card-create-setlist', 'click', createNewSetlist);
     safeBind('#btn-setlist-back', 'click', () => showScreen('home'));
     safeBind('#btn-add-song', 'click', openAddSongModal);
@@ -2257,12 +2813,19 @@ The [Em]hour I [D]first be[G]lieved`;
         allSongs.filter(s => !currentSetlist.songs.some(sls => sls.id === s.id)).forEach(s => selectedSongIds.add(s.id));
         renderAddSongResults(el.addSongSearch.value);
       };
-    }
-    if (el.btnDeselectAllSongs) {
       el.btnDeselectAllSongs.onclick = () => {
         selectedSongIds.clear();
         renderAddSongResults(el.addSongSearch.value);
       };
+    }
+
+    // Home search
+    if (el.homeSearch) {
+      el.homeSearch.addEventListener('input', () => {
+        renderSongGrid(allSongs);
+        updateHomeSubtitle();
+        if (activeHomeTab === 'violin') renderRagamList(el.homeSearch.value);
+      });
     }
 
     if (el.btnConfirmCreateSetlist) el.btnConfirmCreateSetlist.onclick = confirmCreateSetlist;
@@ -2306,10 +2869,8 @@ The [Em]hour I [D]first be[G]lieved`;
       el.homeScreen.addEventListener('touchmove', e => {
         if (!touchStartAtTop) return;
         if (!e.touches || !e.touches[0]) return;
-
-        const touchY = e.touches[0].clientY;
-        const pull = touchY - touchStartY;
-        if (el.homeMain.scrollTop === 0 && pull > REFRESH_PULL_PX) {
+        const dy = e.touches[0].clientY - touchStartY;
+        if (dy > PTR_THRESHOLD_PX) {
           if (el.ptrIndicator) el.ptrIndicator.classList.add('active');
           // prevent the native "bounce" once threshold is crossed
           e.preventDefault();
@@ -2419,11 +2980,23 @@ The [Em]hour I [D]first be[G]lieved`;
     showScreen('home');
     bindEvents();
     switchHomeTab('songs');
+    setupTuner();
     
     // 5. Final load from cloud (if active)
     if (db) loadSongsFromCloud();
 
-    // 6. Register Service Worker for PWA
+    // 6. Listen for hash changes for deep linking
+    window.addEventListener('hashchange', () => {
+      const hash = window.location.hash;
+      if (hash.startsWith('#song/')) {
+        const id = hash.replace('#song/', '');
+        if (currentSongId !== id) loadSong(id);
+      } else if (!hash || hash === '') {
+        showScreen('home', false);
+      }
+    });
+
+    // 7. Register Service Worker for PWA
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js')
         .then(reg => {

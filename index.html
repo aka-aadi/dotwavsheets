@@ -20,75 +20,228 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="styles.css?v=20260629f">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
 </head>
 <body>
-  <!-- HOME SCREEN -->
+  <!-- HOME SCREEN — Revamped sidebar layout -->
   <div id="home-screen" class="screen">
-    <header class="home-header">
-      <div class="logo">
-        <img src="logo.png" alt="DotWav Logo" width="32" height="32" style="border-radius: 6px;">
-        <span>DotWav<span>Sheets</span></span>
-      </div>
-      <button id="btn-install-header" class="btn btn-primary btn-sm hidden">Download App</button>
-    </header>
+    <div class="home-layout">
 
-    <main class="home-main">
-      <div id="ptr-indicator" class="ptr-indicator">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3">
-          <path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-        </svg>
-      </div>
-      <div class="home-container">
-        <div class="home-welcome">
-          <h1>Your Songs</h1>
-          <div class="home-search-row">
-            <div class="search-input-wrapper">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="home-search" placeholder="Search songs or artists..." autocomplete="off">
+      <!-- Sidebar Nav -->
+      <aside class="home-sidebar">
+        <div class="home-sidebar-logo">
+          <img src="logo.png" alt="Logo" class="home-sidebar-logo-image" style="width: 32px; height: 32px; object-fit: contain; border-radius: 8px;">
+          <span class="home-sidebar-logo-text">DotWav<span>Sheets</span></span>
+        </div>
+
+        <nav class="home-nav">
+          <button class="home-nav-item active" id="home-nav-songs" data-tab="songs">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span>Songs</span>
+            <span class="home-nav-count" id="nav-count-songs">0</span>
+          </button>
+          <button class="home-nav-item" id="home-nav-setlists" data-tab="setlists">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            <span>Setlists</span>
+            <span class="home-nav-count" id="nav-count-setlists">0</span>
+          </button>
+          <button class="home-nav-item" id="home-nav-violin" data-tab="violin">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C10 4 8 5 6 6c2 2 2 4 2 6s-1 4-2 6c2-1 4-1 6-1s4 0 6 1c-1-2-2-4-2-6s0-4 2-6c-2-1-4-2-6-4z"/><line x1="12" y1="8" x2="12" y2="16"/></svg>
+            <span>Violin &amp; Ragam</span>
+            <span class="home-nav-count" id="nav-count-violin">131</span>
+          </button>
+        </nav>
+
+        <div class="home-sidebar-spacer"></div>
+        <div class="home-sidebar-footer">
+          <p class="home-sidebar-brand">DOTWAVPROJECT</p>
+          <button id="btn-install-header" class="btn btn-primary btn-sm hidden" style="width:100%;justify-content:center;margin-top:8px;">Download App</button>
+        </div>
+      </aside>
+
+      <!-- Main content area -->
+      <div class="home-main-area">
+
+        <!-- Mobile Brand Header -->
+        <div class="mobile-brand-header hidden-desktop" style="display:flex; justify-content:space-between; align-items:center; padding:16px; border-bottom:1px solid rgba(255,255,255,0.05);">
+          <div class="mobile-header-logo" style="margin:0; padding:0; border:none; display:flex; align-items:center; gap:12px;">
+            <img src="logo.png" alt="Logo" style="width: 32px; height: 32px; object-fit: contain; border-radius: 8px;">
+            <span class="home-sidebar-logo-text" style="font-size:1.1rem;font-weight:700;">DotWav<span style="color:var(--accent-primary)">Sheets</span></span>
+          </div>
+          <button id="btn-install-mobile" class="btn btn-primary" style="padding:6px 14px; font-size:0.8rem; border-radius:8px; font-weight:600;">Download App</button>
+        </div>
+
+        <!-- Content -->
+        <div class="home-content" id="home-content-area" style="display:flex; flex-direction:column;">
+
+          <!-- Page Header -->
+          <div class="home-page-header" style="order:1;">
+            <div>
+              <h1 class="home-page-title" id="home-page-title">Your Songs</h1>
+              <p class="home-page-subtitle hidden-mobile" id="home-page-subtitle">Loading...</p>
             </div>
-            <button type="button" class="naadan-import-trigger" id="card-naadan-import" onclick="window.__openNaadanModal && window.__openNaadanModal()">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </div>
+
+          <!-- Top bar (Search/Import) -->
+          <header class="home-topbar" style="order:2; position:sticky; top:0; z-index:10; background:#080a0f;">
+            <div class="home-search-wrap">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="home-search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="home-search" placeholder="Search songs or artists..." autocomplete="off" class="home-search-input">
+            </div>
+            <div class="home-topbar-spacer"></div>
+            <!-- Import button shown on songs tab only -->
+            <button type="button" class="naadan-import-trigger home-tab-only-songs" id="card-naadan-import" onclick="window.__openNaadanModal && window.__openNaadanModal()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               Import from Naadan Chords
             </button>
-          </div>
-        </div>
+            <!-- Ragam count shown on violin tab only -->
+            <span class="home-ragam-badge home-tab-only-violin hidden">Carnatic · <span id="ragam-count-badge">131</span> ragas</span>
+            <!-- New button -->
+            <button class="btn btn-primary btn-sm hidden-mobile" id="btn-home-new">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span id="btn-home-new-label">New Song</span>
+            </button>
+          </header>
 
-        <div class="home-tabs">
-          <button class="home-tab active" id="home-tab-songs">Songs</button>
-          <button class="home-tab" id="home-tab-setlists">Setlists</button>
-        </div>
-
-        <!-- Songs View -->
-        <div id="songs-view">
-          <div class="song-grid" id="song-grid">
-            <!-- New Song Card -->
-            <div class="song-card create-card" id="card-create">
-              <div class="create-icon">
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <div class="home-views-container" style="order:4; flex:1; display:flex; flex-direction:column;">
+            <!-- Songs View — table list -->
+            <div id="songs-view">
+            <div class="songs-table-wrap">
+              <!-- Table header -->
+              <div class="songs-table-header">
+                <span class="songs-col-num"></span>
+                <span class="songs-col-title">Title</span>
+                <span class="songs-col-key">Key</span>
+                <span class="songs-col-date">Date</span>
               </div>
-              <h3>Create New</h3>
-              <p>Start a new chord sheet</p>
-            </div>
-            <!-- Songs will be injected here -->
-          </div>
-        </div>
-
-        <!-- Setlists View -->
-        <div id="setlists-view" class="hidden">
-          <div class="song-grid" id="setlist-grid">
-            <div class="song-card create-card" id="card-create-setlist">
-              <div class="create-icon">
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <!-- Rows injected here -->
+              <div id="song-grid"></div>
+              <!-- Create row at bottom -->
+              <div class="song-create-row" id="card-create">
+                <span class="songs-col-num"></span>
+                <span class="song-create-label">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Create new chord sheet
+                </span>
               </div>
-              <h3>New Setlist</h3>
-              <p>Create a performance set</p>
             </div>
-            <!-- Setlists will be injected here -->
           </div>
-        </div>
-      </div>
-    </main>
-  </div>
+
+          <!-- Setlists View -->
+          <div id="setlists-view" class="hidden">
+            <div class="setlists-grid" id="setlist-grid">
+              <!-- Create card -->
+              <div class="setlist-create-card" id="card-create-setlist">
+                <div class="setlist-create-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </div>
+                <div>
+                  <p class="setlist-create-title">New Setlist</p>
+                  <p class="setlist-create-sub">Create a performance set</p>
+                </div>
+              </div>
+              <!-- Setlist cards injected here -->
+            </div>
+          </div>
+
+          <!-- Violin / Ragam View -->
+          <div id="violin-view" class="hidden">
+            <!-- Streamlined Header Controls -->
+            <div class="violin-top-controls" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; margin-bottom:12px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
+              
+              <!-- Tuner Inline -->
+              <div class="tuner-inline" style="display:flex; align-items:center; gap:12px;">
+                <div style="display:flex; align-items:center; gap:6px; color:var(--text-bright); font-weight:600; font-size:0.9rem;">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent-primary)"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+                  Tuner
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <select id="tuner-note" class="scale-select" style="padding:4px 8px; font-size:0.8rem; background:rgba(255,255,255,0.05);">
+                    <option value="C">C</option>
+                    <option value="C#">C# / Db</option>
+                    <option value="D">D</option>
+                    <option value="D#">D# / Eb</option>
+                    <option value="E">E</option>
+                    <option value="F">F</option>
+                    <option value="F#">F# / Gb</option>
+                    <option value="G" selected>G</option>
+                    <option value="G#">G# / Ab</option>
+                    <option value="A">A</option>
+                    <option value="A#">A# / Bb</option>
+                    <option value="B">B</option>
+                  </select>
+                  <select id="tuner-octave" class="scale-select" style="padding:4px 8px; font-size:0.8rem; background:rgba(255,255,255,0.05);">
+                    <option value="2">2</option>
+                    <option value="3" selected>3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                  </select>
+                  <button id="btn-tuner-toggle" class="btn btn-primary" style="padding:4px 12px; font-size:0.8rem; border-radius:6px;">Play Pitch</button>
+                </div>
+              </div>
+
+              <!-- Root Scale Selector Inline -->
+              <div class="scale-inline" style="display:flex; align-items:center; gap:8px;">
+                <label for="ragam-scale-select" style="font-size:0.75rem; color:#64748b; text-transform:uppercase; font-weight:600; letter-spacing:0.5px;">Root (Sa):</label>
+                <select id="ragam-scale-select" class="scale-select" style="padding:4px 8px; font-size:0.8rem; background:rgba(255,255,255,0.05);">
+                  <option value="C3">C3</option>
+                  <option value="C#3">C#3 / Db3</option>
+                  <option value="D3">D3</option>
+                  <option value="D#3">D#3 / Eb3</option>
+                  <option value="E3">E3</option>
+                  <option value="F3">F3</option>
+                  <option value="F#3">F#3 / Gb3</option>
+                  <option value="G3">G3</option>
+                  <option value="G#3">G#3 / Ab3</option>
+                  <option value="A3">A3</option>
+                  <option value="A#3">A#3 / Bb3</option>
+                  <option value="B3">B3</option>
+                  <option value="C4" selected>C4 (Middle C)</option>
+                  <option value="C#4">C#4 / Db4</option>
+                  <option value="D4">D4</option>
+                  <option value="D#4">D#4 / Eb4</option>
+                  <option value="E4">E4</option>
+                  <option value="F4">F4</option>
+                  <option value="F#4">F#4 / Gb4</option>
+                  <option value="G4">G4</option>
+                  <option value="G#4">G#4 / Ab4</option>
+                  <option value="A4">A4 (440Hz)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Simplified Note Colors Legend -->
+            <div style="display:flex; gap:16px; font-size:0.75rem; color:#64748b; margin-bottom:12px; flex-wrap:wrap; padding:0 8px;">
+              <span style="display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,0.2)"></span> Natural / Shuddha</span>
+              <span style="display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#fb923c"></span> Flat / Komal</span>
+              <span style="display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#c4b5fd"></span> Sharp / Tivra</span>
+              <span style="display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#22d3ee"></span> Carnatic variant</span>
+            </div>
+
+            <!-- Filter Pills for Tradition -->
+            <div class="filter-pills-container">
+              <button class="tradition-filter-btn active" data-tradition="all" style="padding:4px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.05); color:#e2e8f0; font-size:0.75rem; cursor:pointer;">All Traditions</button>
+              <button class="tradition-filter-btn" data-tradition="carnatic" style="padding:4px 12px; border-radius:12px; border:1px solid rgba(251,146,60,0.2); background:rgba(251,146,60,0.05); color:#fb923c; font-size:0.75rem; cursor:pointer;">South Indian (Carnatic)</button>
+              <button class="tradition-filter-btn" data-tradition="hindustani" style="padding:4px 12px; border-radius:12px; border:1px solid rgba(34,211,238,0.2); background:rgba(34,211,238,0.05); color:#22d3ee; font-size:0.75rem; cursor:pointer;">North Indian (Hindustani)</button>
+              <button class="tradition-filter-btn" data-tradition="western" style="padding:4px 12px; border-radius:12px; border:1px solid rgba(167,139,250,0.2); background:rgba(167,139,250,0.05); color:#c4b5fd; font-size:0.75rem; cursor:pointer;">Western Scales</button>
+            </div>
+
+            <!-- Ragam rows injected here -->
+            <div id="ragam-list"></div>
+          </div> <!-- /violin-view -->
+          
+          </div> <!-- /home-views-container -->
+
+          <!-- Mobile Footer -->
+          <div class="mobile-footer hidden-desktop" style="order:5; padding:24px 16px; border-top:1px solid rgba(255,255,255,0.05); display:flex; justify-content:space-between; align-items:center; margin-top:24px;">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:0.7rem; letter-spacing:0.1em; color:#e2e8f0; font-weight:700;">DOTWAVPROJEKT</span>
+            <span style="font-size:0.7rem; color:#64748b;">powered by <span style="background:var(--accent-primary); color:#fff; padding:2px 4px; border-radius:4px; font-weight:700; font-size:0.6rem; margin:0 2px;">NC</span> Naadan Chords</span>
+          </div>
+
+        </div><!-- /home-content -->
+      </div><!-- /home-main-area -->
+    </div><!-- /home-layout -->
+  </div><!-- /home-screen -->
 
   <!-- SETLIST EDITOR SCREEN -->
   <div id="setlist-screen" class="screen hidden">
@@ -234,6 +387,61 @@
     </div>
   </div>
 
+  <!-- ADD RAGAM MODAL -->
+  <div class="modal-overlay" id="modal-add-ragam">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Add Custom Ragam</h2>
+        <button class="modal-close" id="btn-close-add-ragam">&times;</button>
+      </div>
+      <div class="modal-body" style="max-height: 60vh; overflow-y: auto;">
+        <div class="form-group">
+          <label for="input-ragam-name">Name</label>
+          <input type="text" id="input-ragam-name" placeholder="e.g. Abheri">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="select-ragam-tradition">Tradition</label>
+            <select id="select-ragam-tradition">
+              <option value="Carnatic">Carnatic</option>
+              <option value="Hindustani">Hindustani</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="input-ragam-mela">Mela (optional)</label>
+            <input type="number" id="input-ragam-mela" placeholder="e.g. 22">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="input-ragam-aroh">Aroh (Ascending Notes - space separated)</label>
+          <input type="text" id="input-ragam-aroh" placeholder="e.g. S G2 M1 P N2 S">
+        </div>
+        <div class="form-group">
+          <label for="input-ragam-avaroh">Avaroh (Descending Notes - space separated)</label>
+          <input type="text" id="input-ragam-avaroh" placeholder="e.g. S N2 D2 P M1 G2 R2 S">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="input-ragam-time">Time</label>
+            <input type="text" id="input-ragam-time" placeholder="e.g. Evening">
+          </div>
+          <div class="form-group">
+            <label for="input-ragam-mood">Mood</label>
+            <input type="text" id="input-ragam-mood" placeholder="e.g. Serene">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="input-ragam-notes">Notes / Description (optional)</label>
+          <input type="text" id="input-ragam-notes" placeholder="e.g. Janya of Kharaharapriya">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btn-cancel-add-ragam">Cancel</button>
+        <button class="btn btn-primary" id="btn-confirm-add-ragam">Save Ragam</button>
+      </div>
+    </div>
+  </div>
+
   <!-- EDITOR SCREEN -->
   <div id="editor-screen" class="screen hidden">
 
@@ -304,10 +512,10 @@
       <div class="selection-bar" id="selection-bar">
         <span class="sel-count" id="sel-count">0 selected</span>
         <div class="sel-actions">
-          <button class=”btn btn-sm btn-ghost” id=”btn-sel-up” title=”Move Up”>&uarr; Move Up</button>
-          <button class=”btn btn-sm btn-ghost” id=”btn-sel-down” title=”Move Down”>&darr; Move Down</button>
-          <button class=”btn btn-sm btn-ghost” id=”btn-sel-dup” title=”Duplicate”>&#10697; Duplicate</button>
-          <button class=”btn btn-sm btn-ghost btn-danger-ghost” id=”btn-sel-del” title=”Delete Selected”>&times; Delete</button>
+          <button class="btn btn-sm btn-ghost" id="btn-sel-up" title="Move Up">&uarr; Move Up</button>
+          <button class="btn btn-sm btn-ghost" id="btn-sel-down" title="Move Down">&darr; Move Down</button>
+          <button class="btn btn-sm btn-ghost" id="btn-sel-dup" title="Duplicate">&#10697; Duplicate</button>
+          <button class="btn btn-sm btn-ghost btn-danger-ghost" id="btn-sel-del" title="Delete Selected">&times; Delete</button>
         </div>
         <button class="btn btn-sm btn-ghost" id="btn-sel-clear">Clear</button>
       </div>
