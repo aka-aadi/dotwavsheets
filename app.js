@@ -2315,15 +2315,16 @@
 
   function formatAuthError(err) {
     const code = err?.code || '';
-    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    if (code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
       return 'Incorrect email or password.';
     }
+    if (code === 'auth/too-many-requests') return 'Too many attempts. Please wait a moment and try again.';
     if (code === 'auth/invalid-email') return 'Please enter a valid email address.';
     if (code === 'auth/operation-not-allowed') return 'This sign-in option is currently unavailable.';
     if (code === 'auth/unauthorized-domain') return 'Sign-in is not allowed from this address.';
-    if (code === 'auth/popup-closed-by-user') return 'Sign-in pop-up was closed.';
+    if (code === 'auth/popup-closed-by-user') return '';
     if (code === 'auth/network-request-failed') return 'Network error — check your connection.';
-    return err?.message || 'Sign-in failed.';
+    return 'Sign-in failed. Please check your credentials and try again.';
   }
 
   function openAdminAuthModal() {
@@ -2854,7 +2855,7 @@
       if (el.bentoUpcomingCard) {
         el.bentoUpcomingCard.classList.add('is-clickable');
         el.bentoUpcomingCard.onclick = (e) => {
-          if (e.target.closest('button, a')) return;
+          if (e.target.closest('button, a, select, .bento-setlist-progress')) return;
           loadSetlist(sl.id, sl);
         };
       }
@@ -2880,7 +2881,7 @@
       if (el.bentoUpcomingCard) {
         el.bentoUpcomingCard.classList.add('is-clickable');
         el.bentoUpcomingCard.onclick = (e) => {
-          if (e.target.closest('button, a')) return;
+          if (e.target.closest('button, a, select, .bento-setlist-progress')) return;
           switchHomeTab('setlists');
         };
       }
@@ -4317,9 +4318,16 @@
         await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
         toast('Admin signed in', 'success');
       } catch (err) {
+        if (err?.code === 'auth/popup-blocked') {
+          try { await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider()); } catch (e2) { setAdminError(formatAuthError(e2)); }
+          return;
+        }
+        if (err?.code === 'auth/popup-closed-by-user') { setAdminError(''); return; }
         setAdminError(formatAuthError(err));
       }
     });
+    el.adminEmail?.addEventListener('input', () => setAdminError(''));
+    el.adminPassword?.addEventListener('input', () => setAdminError(''));
     el.adminEmailForm?.addEventListener('submit', async e => {
       e.preventDefault();
       if (!auth) { setAdminError('Sign-in is currently unavailable.'); return; }

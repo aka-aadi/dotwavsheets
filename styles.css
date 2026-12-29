@@ -3641,3 +3641,76 @@ body:not(.admin-unlocked) #btn-delete-setlist {
 @media (max-width: 480px) {
   .form-row.form-row-4 { grid-template-columns: 1fr; }
 }
+
+/* ═══════════════════════════════════════════════════════
+   COMPACT HOME BENTO CARDS (Keep Song List Above the Fold)
+   ═══════════════════════════════════════════════════════ */
+.studio-bento-grid {
+  margin-bottom: 16px;
+  gap: 12px;
+}
+.bento-card {
+  padding: 14px 16px;
+  gap: 8px;
+  border-radius: 18px;
+  min-height: 0;
+}
+.bento-stats-row { gap: 12px; }
+.bento-big-num { font-size: 2.15rem; line-height: 1; }
+.bento-big-lbl { font-size: 0.7rem; }
+.bento-stat-mini strong { font-size: 0.92rem; }
+.bento-stat-mini span { font-size: 0.66rem; }
+.bento-mode-split { gap: 4px; }
+.bento-tempo-zones { margin-top: 0; gap: 5px; }
+.bento-setlist-progress {
+  margin-top: 0;
+  padding: 7px 10px;
+  gap: 4px;
+}
+.bento-charts-row {
+  gap: 10px;
+  margin-top: 2px;
+}
+.bento-donut-wrap {
+  width: 68px;
+  height: 68px;
+}
+.donut-center-num { font-size: 18px; }
+.donut-center-lbl { font-size: 7px; }
+.bento-bars-wrap .bento-bars {
+  height: 54px;
+  gap: 6px;
+  padding-bottom: 2px;
+}
+.bento-bar-track { height: 30px; }
+.bento-bar-cnt { font-size: 0.58rem; }
+
+.bento-recent-title { font-size: 1.2rem; }
+.bento-recent-sub { font-size: 0.8rem; }
+.bento-recent-foot { margin-top: auto; padding-top: 4px; }
+
+.bento-quick-grid { gap: 8px; }
+.bento-action-tile {
+  padding: 10px 12px;
+  min-height: 0;
+  border-radius: 12px;
+}
+
+.bento-recent .bento-setlist-progress {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  position: relative;
+  z-index: 2;
+}
+.bento-recent .bsp-select {
+  background: rgba(0, 0, 0, 0.28);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.bento-recent .bsp-select option { background: #141519; color: #f4f4f5; }
+.bento-recent .bsp-gigs-done { color: #a7f3d0; }
+.bento-recent .bsp-bar { background: rgba(255, 255, 255, 0.18); }
+.bento-recent .bsp-fill { background: #ffffff; }
+.bento-recent .bsp-fill.done { background: #34d399; }
+.bento-recent .bsp-summary { color: rgba(255, 255, 255, 0.86); }
