@@ -32,9 +32,13 @@
   <link rel="apple-touch-icon" href="logo.png?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css?v=20261229u">
+  <link rel="stylesheet" href="styles.css?v=20261229v">
 </head>
 <body>
+  <script>
+    // Reloading on an inner page: keep Songs from flashing before that page is restored
+    if (location.hash.length > 1) document.documentElement.classList.add('booting');
+  </script>
   <!-- ══════════════════ HOME PORTAL ══════════════════ -->
   <div id="home-screen" class="screen" data-active-tab="songs">
     <div class="home-layout">
@@ -229,7 +233,7 @@
 
                 <!-- Card 3: Quick Studio Actions -->
                 <div class="bento-card bento-quick">
-                  <div class="bento-eyebrow"><span class="bento-eyebrow-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>Quick Studio</div>
+                  <div class="bento-eyebrow"><span class="bento-eyebrow-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>Quick Actions</div>
                   <div class="bento-quick-grid">
                     <button type="button" class="bento-action-tile" id="bento-act-pdf">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 12 15 15"/></svg>
@@ -420,13 +424,16 @@
         <div class="setlist-controls-row">
           <div class="home-search-wrap setlist-search-wrap">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="home-search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="setlist-search" placeholder="Search in this setlist by title, artist, key, or note..." autocomplete="off" class="home-search-input">
+            <input type="text" id="setlist-search" placeholder="Search" aria-label="Search this setlist" autocomplete="off" class="home-search-input">
             <button type="button" id="btn-setlist-search-clear" class="search-clear-btn hidden" aria-label="Clear setlist search">&times;</button>
           </div>
           <div class="setlist-toolbar-actions">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-played" title="Unmark all played songs">Reset Played</button>
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-reset-played" title="Unmark all played songs" aria-label="Reset played songs">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              <span class="lbl-wide">Reset Played</span>
+            </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-add-note">+ Note</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-add-song">+ Add Song</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-add-song">+ <span class="lbl-wide">Add&nbsp;</span>Song</button>
           </div>
         </div>
       </div>
@@ -1040,6 +1047,10 @@ While my guitar gently weeps"></textarea>
               </select>
             </div>
           </div>
+          <div class="gig-form-tools hidden" id="gig-form-tools">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-gig-form-notify">Notify Now</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-gig-form-ics">Add to Calendar (.ics)</button>
+          </div>
         </div>
 
         <div class="gig-form-section">
@@ -1342,9 +1353,9 @@ While my guitar gently weeps"></textarea>
   <div id="sidebar-overlay" class="sidebar-overlay"></div>
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="theory-instruments.js?v=20261229u"></script>
-  <script src="importer.js?v=20261229u"></script>
-  <script src="studio-tools.js?v=20261229u"></script>
-  <script src="app.js?v=20261229u"></script>
+  <script src="theory-instruments.js?v=20261229v"></script>
+  <script src="importer.js?v=20261229v"></script>
+  <script src="studio-tools.js?v=20261229v"></script>
+  <script src="app.js?v=20261229v"></script>
 </body>
 </html>

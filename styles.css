@@ -4156,3 +4156,132 @@ html, body { overflow-x: hidden; }
   .raw-editor-textarea, textarea { white-space: pre-wrap; overflow-x: hidden; }
   .pdf-lines-preview { overflow-x: hidden; white-space: pre-wrap; word-break: break-word; }
 }
+
+/* ═══════════════════════════════════════════════════════
+   SIMPLER PHONE LAYOUT · FLOATING DOCK · STAGE FOOTER
+   --safe-b clears the phone's own navigation bar
+   ═══════════════════════════════════════════════════════ */
+:root {
+  --safe-b: max(env(safe-area-inset-bottom, 0px), env(safe-area-max-inset-bottom, 0px), var(--nav-overlap, 0px));
+}
+html { height: 100%; overflow: hidden; }
+html.booting .screen { visibility: hidden; }
+
+/* Setlist card: energy, big Maps button, round play button */
+.sl-energy { display: inline-flex; align-items: center; gap: 8px; }
+.sl-energy-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.sl-energy-bars b { width: 4px; border-radius: 2px; background: var(--border-strong); }
+.sl-energy-bars b:nth-child(1) { height: 6px; }
+.sl-energy-bars b:nth-child(2) { height: 10px; }
+.sl-energy-bars b:nth-child(3) { height: 14px; }
+.sl-energy-bars.lv1 b:nth-child(-n+1),
+.sl-energy-bars.lv2 b:nth-child(-n+2),
+.sl-energy-bars.lv3 b { background: var(--accent-primary); }
+.setlist-card-lg .setlist-card-foot { gap: 10px; }
+.sl-maps-btn {
+  flex: 1; min-width: 0; height: 48px; padding: 0 16px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 999px; text-decoration: none;
+  font-family: var(--font-display); font-size: 0.95rem; font-weight: 700;
+  background: var(--accent-chord-soft); color: var(--accent-chord);
+  border: 1px solid rgba(45, 212, 191, 0.32);
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.sl-maps-btn:hover { background: var(--accent-chord); color: #071412; }
+.btn-play-round, .bento-recent .btn-primary.is-play {
+  flex: 0 0 48px; width: 48px; height: 48px; padding: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.btn-play-round {
+  border: none; background: var(--accent-primary); color: #fff;
+  transition: transform var(--t-fast), filter var(--t-fast);
+}
+.btn-play-round:hover { filter: brightness(1.08); }
+.btn-play-round:active { transform: scale(0.94); }
+.btn-play-round:focus-visible, .sl-maps-btn:focus-visible, .home-nav-item:focus-visible {
+  outline: 2px solid var(--accent-chord); outline-offset: 2px;
+}
+.gig-form-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+@media (max-width: 768px) {
+  /* Home: next gig, then quick actions, then songs */
+  .bento-archive, .bento-setlist-progress, .bento-show-progress, #bento-show-notify,
+  .upcoming-timer-pill.dur { display: none !important; }
+  .bento-recent { order: -2; }
+  .bento-quick { order: -1; }
+  #home-screen[data-active-tab="songs"] .home-topbar-controls .btn,
+  #home-screen[data-active-tab="setlists"] #btn-home-new,
+  #home-screen[data-active-tab="metronome"] .home-topbar-controls { display: none; }
+  .bento-quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .bento-action-tile { align-items: center; justify-content: flex-start; gap: 7px; padding: 11px 4px; text-align: center; }
+  .bento-action-tile > svg, .bento-action-tile > img { width: 20px; height: 20px; padding: 9px; box-sizing: content-box; border-radius: 12px; }
+  .bento-tile-text { align-items: center; text-align: center; }
+  .bento-tile-text strong { font-size: 0.82rem; line-height: 1.2; }
+  .bento-tile-text em { display: none; }
+
+  /* Setlist page: just the songs (gig details stay behind the calendar button) */
+  .setlist-gig-strip { display: none; }
+  .setlist-controls-row { flex-wrap: nowrap; gap: 6px; }
+  .setlist-controls-row .setlist-search-wrap { flex: 1 1 0; width: auto; min-width: 0; }
+  .setlist-controls-row .home-search-input { height: 40px; }
+  .setlist-controls-row .setlist-toolbar-actions { flex: 0 0 auto; width: auto; flex-wrap: nowrap; gap: 6px; }
+  .setlist-controls-row .setlist-toolbar-actions .btn { flex: 0 0 auto; height: 40px; padding: 0 12px; }
+  .lbl-wide { display: none; }
+  .setlist-song-list { padding-bottom: calc(24px + var(--safe-b)); }
+  .setlist-card-new.setlist-card-lg { min-height: 0; }
+
+  /* Floating dock: icons, with the current page as a labelled pill */
+  .home-main-area { padding-bottom: 0; }
+  .home-content { padding-bottom: calc(104px + var(--safe-b)); }
+  .home-main-area::after {
+    content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 290;
+    height: calc(96px + var(--safe-b)); pointer-events: none;
+    background: linear-gradient(to top, var(--bg-primary) 30%, transparent);
+  }
+  .home-sidebar {
+    left: 14px; right: 14px; bottom: calc(12px + var(--safe-b));
+    width: auto; max-width: 460px; height: 62px; margin: 0 auto; padding: 6px;
+    border-radius: 999px; border: 1px solid var(--border-strong);
+    background: var(--bg-glass);
+    backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 var(--card-sheen);
+  }
+  .home-nav { height: 100%; gap: 0; justify-content: space-between; }
+  .home-nav-item {
+    flex: 1 1 0; width: auto; min-width: 0; height: 100%; padding: 0; gap: 0;
+    flex-direction: row; justify-content: center; border: none; border-radius: 999px;
+    color: var(--text-secondary); font-size: 0.95rem; font-weight: 700;
+    transition: background var(--t-med), color var(--t-med);
+  }
+  .home-nav-item svg { width: 22px; height: 22px; }
+  .home-nav-item span:not(.home-nav-count) {
+    flex: 0 0 auto; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
+    transition: max-width var(--t-med), opacity var(--t-med), margin var(--t-med);
+  }
+  .home-nav-item.active { flex: 0 0 auto; padding: 0 15px; background: var(--accent-primary); color: #fff; }
+  .home-nav-item.active span:not(.home-nav-count) { max-width: 110px; opacity: 1; margin-left: 7px; }
+  .toast-container { bottom: calc(88px + var(--safe-b)); }
+
+  /* Stage: the screen is pinned to the visible area and the footer floats above the phone's nav bar */
+  #performance-screen {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 310;
+    height: var(--app-h, 100dvh); background: var(--bg-primary);
+  }
+  .perf-footer {
+    position: absolute; left: 14px; right: 14px; bottom: calc(12px + var(--safe-b)); z-index: 5;
+    height: 62px; max-width: 460px; margin: 0 auto; padding: 0 8px;
+    border-radius: 999px; border: 1px solid var(--border-strong);
+    background: var(--bg-glass);
+    backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 var(--card-sheen);
+  }
+  .perf-footer .btn-perf-nav { width: 64px; height: 48px; border-radius: 999px; justify-content: center; background: var(--bg-surface); }
+  .perf-preview { padding-bottom: calc(110px + var(--safe-b)); }
+}
+@media (max-width: 350px) {
+  .home-nav-item.active { padding: 0 11px; }
+  .home-nav-item { font-size: 0.86rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-nav-item, .home-nav-item span { transition: none !important; }
+}

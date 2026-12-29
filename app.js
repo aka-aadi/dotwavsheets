@@ -113,7 +113,7 @@
   let isDirty = false;
   let rawTextDirty = false;
   let pendingLeaveAction = null;
-  let bypassPopstateGuard = false;
+  let restoredDirty = false; // the draft in localStorage had unsaved edits when the page closed
 
   // Admin auth state
   let currentUser = null;
@@ -1734,6 +1734,7 @@
     try {
       const parsed = JSON.parse(decodeURIComponent(escape(atob(hash.substring(6)))));
       song = { ...song, ...parsed };
+      currentSongId = null; // a shared song is a new sheet, never an overwrite of the last one opened
       history.replaceState(null, '', window.location.pathname);
       toast('Song loaded from shared link!', 'success');
       return true;
@@ -1987,7 +1988,124 @@
     }
   }
 
+  // Every page has its own URL, so refresh and the phone's back button land in the right place:
+  //   (none) = Songs · #setlists, #guitar… = tabs · #editor/<song> · #setlist/<id> · #perform/<id>/<index>
+  const HOME_TABS = ['songs', 'setlists', 'guitar', 'piano', 'violin', 'metronome'];
+  let routeToken = 0; // bumped on every navigation so a slow page restore can't override a newer one
+  let skipLeaveGuard = false;
+
+  function buildRoute() {
+    if (currentScreen === 'editor') return currentSongId ? `#editor/${encodeURIComponent(currentSongId)}` : '#editor';
+    if (currentScreen === 'setlist') return currentSetlistId ? `#setlist/${encodeURIComponent(currentSetlistId)}` : '#setlists';
+    if (currentScreen === 'performance') return `#perform/${encodeURIComponent(currentSetlistId || '')}/${perfSongIdx}`;
+    return activeHomeTab === 'songs' ? '' : `#${activeHomeTab}`;
+  }
+
+  function commitRoute(replace = false) {
+    const route = buildRoute();
+    if (route === window.location.hash) return;
+    const url = window.location.pathname + window.location.search + route;
+    if (replace) history.replaceState(history.state, '', url);
+    else history.pushState({ from: window.location.hash }, '', url);
+  }
+
+  // In-app back buttons: step back through real history, or go to the parent page if there is none
+  function navBack(fallbackRoute) {
+    if (typeof history.state?.from === 'string') {
+      skipLeaveGuard = true;
+      history.back();
+      return;
+    }
+    applyRoute(fallbackRoute);
+    commitRoute(true);
+  }
+
+  function applyRoute(hash, boot = false) {
+    const [name, id, idx] = (hash || '').replace(/^#\/?/, '').split('/').map(part => {
+      try { return decodeURIComponent(part); } catch (_) { return part; }
+    });
+    if (name === 'editor') { restoreEditor(id, boot); return; }
+    if ((name === 'setlist' || name === 'perform') && id) {
+      if (boot) switchHomeTab('setlists', false);
+      restoreSetlist(id, name === 'perform' ? (parseInt(idx, 10) || 0) : -1);
+      return;
+    }
+    const tab = HOME_TABS.includes(name) ? name : (['setlist', 'perform', 'performance'].includes(name) ? 'setlists' : 'songs');
+    if (boot || tab !== activeHomeTab) switchHomeTab(tab, false);
+    showScreen('home', false);
+  }
+
+  async function restoreEditor(id, boot) {
+    if (boot) switchHomeTab('songs', false);
+    const sameSong = (id || null) === currentSongId || (!id && !!currentSongId);
+    // Unsaved drafts and never-uploaded sheets live only on this device: reopen them as they were
+    if (sameSong && (!boot || restoredDirty || !currentSongId)) {
+      showScreen('editor', false);
+      switchTab(activeTab);
+      if (boot && restoredDirty) { lastSavedSnapshot = 'restored-draft'; updateDirtyState(); persistLocal(); }
+      commitRoute(true);
+      return;
+    }
+    const songId = id || currentSongId;
+    const tab = boot ? activeTab : 'edit';
+    showScreen('editor', false);
+    const token = routeToken;
+    let data = allSongs.find(s => s.id === songId);
+    if (!data && db) {
+      try { const d = await db.collection('songs').doc(songId).get(); if (d.exists) data = d.data(); } catch (_) {}
+    }
+    if (token !== routeToken) return;
+    if (!data) {
+      toast('Could not reopen that song', 'error');
+      showScreen('home', false);
+      commitRoute(true);
+      return;
+    }
+    await loadSong(songId, data, false);
+    if (tab !== 'edit') switchTab(tab);
+    commitRoute(true);
+  }
+
+  async function restoreSetlist(id, perfIdx) {
+    if (currentSetlistId === id && currentSetlist) {
+      if (perfIdx < 0) { updateSetlistDateUI(); renderSetlistSongs(); showScreen('setlist', false); }
+    } else {
+      let data = allSetlists.find(s => s.id === id);
+      if (!data) {
+        currentSetlistId = null;
+        currentSetlist = null;
+        el.setlistTitleDisplay.textContent = 'Loading…';
+        if (el.setlistProgressText) el.setlistProgressText.textContent = '';
+        if (el.setlistGigStrip) el.setlistGigStrip.innerHTML = '';
+        el.setlistSongList.innerHTML = '<div class="empty-illus"><span>Loading setlist…</span></div>';
+        showScreen('setlist', false);
+        const token = routeToken;
+        if (db) {
+          try { const d = await db.collection('setlists').doc(id).get(); if (d.exists) data = d.data(); } catch (_) {}
+        }
+        if (token !== routeToken) return;
+      }
+      if (!data) {
+        toast('Could not reopen that setlist', 'error');
+        switchHomeTab('setlists', false);
+        showScreen('home', false);
+        commitRoute(true);
+        return;
+      }
+      loadSetlist(id, data, false);
+    }
+    if (perfIdx >= 0) {
+      const count = (currentSetlist.songs || []).length;
+      if (count) startPerformance(Math.min(perfIdx, count - 1), false);
+      else showScreen('setlist', false);
+      commitRoute(true);
+    }
+  }
+
   function showScreen(screen, pushState = true) {
+    const sameScreen = screen === currentScreen;
+    routeToken++;
+    if (currentScreen === 'home' && !sameScreen && el.homeMain) homeScrollPos = el.homeMain.scrollTop;
     currentScreen = screen;
     el.homeScreen.classList.toggle('hidden', screen !== 'home');
     el.editorScreen.classList.toggle('hidden', screen !== 'editor');
@@ -1998,16 +2116,30 @@
     if (footer) footer.classList.toggle('hidden', screen === 'performance');
     if (el.saveStatus) el.saveStatus.classList.toggle('hidden', screen !== 'editor');
 
-    if (screen !== 'performance') stopMetronome();
+    if (screen !== 'performance') { stopMetronome(); stopAutoScroll(); }
+    if (db) { subscribeSongs(); subscribeSetlists(); }
     if (screen === 'home') {
       if (el.homeMain) setTimeout(() => { el.homeMain.scrollTop = homeScrollPos; }, 0);
-      if (db) { subscribeSongs(); subscribeSetlists(); }
-    } else if (el.homeMain) {
-      homeScrollPos = el.homeMain.scrollTop;
     }
-    if (pushState) {
-      history.pushState({ screen }, '', window.location.pathname + (screen === 'home' ? '' : `#${screen}`));
+    if (pushState) commitRoute(sameScreen);
+  }
+
+  // Keep stage controls clear of the phone's own navigation bar, whatever the browser reports
+  function syncViewport() {
+    const root = document.documentElement;
+    const vv = window.visualViewport;
+    if (!vv || Math.abs(vv.scale - 1) < 0.01) {
+      root.style.setProperty('--app-h', `${Math.round(vv ? vv.height : window.innerHeight)}px`);
     }
+    // Some Android versions draw the app under the system bar but report a zero safe area
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;width:0;height:env(safe-area-inset-bottom,0px)';
+    document.body.appendChild(probe);
+    const inset = probe.offsetHeight;
+    probe.remove();
+    const underSystemBar = /Android/i.test(navigator.userAgent) && !document.fullscreenElement
+      && inset === 0 && window.innerHeight > window.innerWidth && window.screen.height - window.innerHeight < 8;
+    root.style.setProperty('--nav-overlap', underSystemBar ? '48px' : '0px');
   }
 
   function newSheet() {
@@ -2058,6 +2190,7 @@
     rawTextDirty = false;
     lastSavedSnapshot = getSongSnapshot();
     isDirty = false;
+    persistLocal();
     el.btnSaveNow?.classList.remove('has-unsaved');
     if (el.saveStatus && statusText) el.saveStatus.textContent = statusText;
   }
@@ -2500,9 +2633,13 @@
     return !!(song.title?.trim() || song.artist?.trim() || (song.lines || []).some(l => l.type !== 'empty'));
   }
 
+  function persistLocal() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ song, activeTab, sidebarOpen, currentSongId, dirty: isDirty })); } catch (_) {}
+  }
+
   function save() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ song, activeTab, sidebarOpen, currentSongId })); } catch (_) {}
     updateDirtyState();
+    persistLocal();
     debouncedSync();
   }
 
@@ -2514,6 +2651,7 @@
         activeTab = d.activeTab || 'edit';
         sidebarOpen = d.sidebarOpen !== false;
         currentSongId = d.currentSongId || null;
+        restoredDirty = !!d.dirty;
       }
     } catch (_) {}
     try {
@@ -2531,7 +2669,8 @@
       } else {
         const ref = await db.collection('songs').add(payload);
         currentSongId = ref.id;
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ song, activeTab, sidebarOpen, currentSongId })); } catch (_) {}
+        persistLocal();
+        if (currentScreen === 'editor') commitRoute(true);
       }
       lastSyncedAt = Date.now();
       if (el.saveStatus && !isDirty && !rawTextDirty) el.saveStatus.textContent = 'Saved to Cloud';
@@ -2544,6 +2683,7 @@
   const debouncedSync = debounce(syncToCloud, 3500);
 
   let songsUnsub = null;
+  let songsLoaded = false;
   let setlistsUnsub = null;
 
   function subscribeSongs() {
@@ -2551,6 +2691,10 @@
     songsUnsub = db.collection('songs').orderBy('updatedAt', 'desc').onSnapshot(snap => {
       allSongs = [];
       snap.forEach(doc => allSongs.push({ id: doc.id, ...doc.data() }));
+      const firstLoad = !songsLoaded;
+      songsLoaded = true;
+      if (firstLoad && currentSetlist && currentScreen === 'setlist') renderSetlistSongs();
+      if (firstLoad && currentSetlist && currentScreen === 'performance') renderPerformanceSong();
       renderSongGrid(allSongs);
       updateHomeCounts();
     }, () => {});
@@ -2571,7 +2715,7 @@
   // ═══════════════════════════════════════════════════════
   let violinSubtab = 'ragams';
 
-  function switchHomeTab(tab) {
+  function switchHomeTab(tab, pushState = true) {
     activeHomeTab = tab;
     if (window.DotWavTheory && tab !== 'guitar') window.DotWavTheory.stopGuitarTuner();
     if (window.DotWavTheory && tab !== 'piano') window.DotWavTheory.detachVirtualPianoKeys();
@@ -2601,6 +2745,7 @@
 
     refreshActiveHomeTab();
     updateHomeCounts();
+    if (pushState && currentScreen === 'home') commitRoute();
   }
 
   function refreshActiveHomeTab() {
@@ -2995,7 +3140,7 @@
         const pills = [];
         if (scDt) pills.push(`<span class="upcoming-timer-pill sc">Soundcheck <strong data-sc-target="${scDt.getTime()}">${esc(formatClockCountdown(scDt))}</strong></span>`);
         if (shDt) pills.push(`<span class="upcoming-timer-pill">Show <strong data-sc-target="${shDt.getTime()}">${esc(formatClockCountdown(shDt))}</strong></span>`);
-        pills.push(`<span class="upcoming-timer-pill">${esc(durInfo.text)}</span>`);
+        pills.push(`<span class="upcoming-timer-pill dur">${esc(durInfo.text)}</span>`);
         el.bentoShowTimers.innerHTML = pills.join('');
         el.bentoShowTimers.classList.toggle('hidden', !pills.length);
       }
@@ -3015,7 +3160,10 @@
       if (el.bentoShowOpen) el.bentoShowOpen.onclick = (e) => { e.stopPropagation(); loadSetlist(sl.id, sl); };
       if (el.bentoShowNotify) el.bentoShowNotify.onclick = (e) => { e.stopPropagation(); sendGigNotification(sl, sl.callTime ? 'soundcheck' : 'show', true); };
       if (el.bentoShowAction) {
-        el.bentoShowAction.textContent = 'Perform';
+        el.bentoShowAction.innerHTML = PLAY_SVG;
+        el.bentoShowAction.classList.add('is-play');
+        el.bentoShowAction.title = 'Perform';
+        el.bentoShowAction.setAttribute('aria-label', `Perform ${sl.title || 'setlist'}`);
         el.bentoShowAction.onclick = (e) => {
           e.stopPropagation();
           loadSetlist(sl.id, sl);
@@ -3040,6 +3188,9 @@
       }
       if (el.bentoShowAction) {
         el.bentoShowAction.textContent = 'Schedule Setlist';
+        el.bentoShowAction.classList.remove('is-play');
+        el.bentoShowAction.removeAttribute('title');
+        el.bentoShowAction.removeAttribute('aria-label');
         el.bentoShowAction.onclick = (e) => { e.stopPropagation(); switchHomeTab('setlists'); };
       }
     }
@@ -3142,7 +3293,7 @@
     }
   }
 
-  async function loadSong(id, data) {
+  async function loadSong(id, data, pushState = true) {
     currentSongId = id;
     let loaded = data || allSongs.find(s => s.id === id);
     if (!loaded && db && id) {
@@ -3156,7 +3307,7 @@
     updateTransposeDisplay();
     switchTab('edit');
     setCleanSnapshot('Saved to Cloud');
-    showScreen('editor');
+    showScreen('editor', pushState);
   }
 
   // ═══════════════════════════════════════════════════════
@@ -3260,6 +3411,20 @@
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
   }
 
+  // Overall feel of a set, from the tempo of the songs in it (same slow / mid / upbeat zones as Analytics)
+  function getSetlistEnergy(items) {
+    const bpms = items.map(it => parseInt(allSongs.find(s => s.id === it.id)?.tempo, 10)).filter(n => n > 0);
+    if (!bpms.length) return { label: '—', level: 0 };
+    const slow = bpms.filter(b => b < 90).length / bpms.length;
+    const fast = bpms.filter(b => b > 125).length / bpms.length;
+    if (slow >= 0.25 && fast >= 0.25) return { label: 'Mixed', level: 2 };
+    if (fast >= 0.4) return { label: 'High', level: 3 };
+    if (slow >= 0.4) return { label: 'Chill', level: 1 };
+    return { label: 'Steady', level: 2 };
+  }
+
+  const PLAY_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.52.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg>';
+
   function renderSetlistGrid(setlists) {
     if (!el.setlistGrid) return;
     const q = (el.homeSearch?.value || '').toLowerCase().trim();
@@ -3279,8 +3444,7 @@
       const playedCount = items.filter(it => it.played).length;
       const pct = items.length ? Math.round((playedCount / items.length) * 100) : 0;
       const isCompleted = items.length > 0 && pct === 100;
-      const bpms = items.map(it => parseInt(allSongs.find(s => s.id === it.id)?.tempo, 10)).filter(n => n > 0);
-      const avgBpm = bpms.length ? Math.round(bpms.reduce((a, b) => a + b, 0) / bpms.length) : '—';
+      const energy = getSetlistEnergy(items);
       const durInfo = getSetlistDurationInfo(sl, items.length);
       const badge = formatCountdownBadge(sl.showDate);
       const niceDate = formatNiceDate(sl.showDate);
@@ -3310,7 +3474,6 @@
           <h3 class="setlist-card-title">${esc(sl.title || 'Untitled')}</h3>
           <div class="setlist-card-place-row">
             ${placeLine ? `<p class="setlist-card-venue">${esc(placeLine)}</p>` : ''}
-            ${mapsHref ? `<a class="sl-maps-chip" href="${esc(mapsHref)}" target="_blank" rel="noopener noreferrer" title="Open location in Google Maps">Maps &#8599;</a>` : ''}
           </div>
         </div>
         ${scTimeStr ? `
@@ -3321,15 +3484,17 @@
         <div class="setlist-metrics-row">
           <div class="sl-metric"><strong>${items.length}</strong><span>Songs</span></div>
           <div class="sl-metric"><strong>${esc(durInfo.text)}</strong><span>${esc(durInfo.label)}</span></div>
-          <div class="sl-metric"><strong>${avgBpm}</strong><span>Avg BPM</span></div>
+          <div class="sl-metric"><strong class="sl-energy">${energy.label}<i class="sl-energy-bars lv${energy.level}" aria-hidden="true"><b></b><b></b><b></b></i></strong><span>Energy</span></div>
         </div>
         <div class="setlist-progress-bar"><div class="setlist-progress-fill" style="width:${pct}%"></div></div>
         <div class="setlist-card-foot">
-          <span class="setlist-card-count ${isCompleted ? 'is-done' : ''}">${isCompleted ? 'Completed' : `${pct}% ready`}</span>
-          <button type="button" class="btn btn-secondary btn-sm btn-sl-perform">Perform</button>
+          ${mapsHref
+            ? `<a class="sl-maps-btn" href="${esc(mapsHref)}" target="_blank" rel="noopener noreferrer" title="Open location in Google Maps"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span>Open in Maps</span></a>`
+            : `<span class="setlist-card-count ${isCompleted ? 'is-done' : ''}">${playedCount} / ${items.length} played</span>`}
+          <button type="button" class="btn-play-round btn-sl-perform" title="Perform" aria-label="Perform ${esc(sl.title || 'setlist')}">${PLAY_SVG}</button>
         </div>`;
       card.addEventListener('click', (e) => {
-        if (e.target.closest('.sl-maps-chip')) { e.stopPropagation(); return; }
+        if (e.target.closest('.sl-maps-btn')) { e.stopPropagation(); return; }
         if (e.target.closest('.song-row-delete')) { e.stopPropagation(); deleteSetlistById(sl.id, sl.title); return; }
         if (e.target.closest('.btn-sl-perform')) {
           e.stopPropagation();
@@ -3346,6 +3511,7 @@
 
   function createNewSetlist() {
     editingSetlistId = null;
+    document.getElementById('gig-form-tools')?.classList.add('hidden');
     if (el.modalSetlistTitle) el.modalSetlistTitle.textContent = 'Create New Setlist';
     if (el.modalSetlistSubtitle) el.modalSetlistSubtitle.textContent = 'Schedule gig details, venue, and map link for your band';
     if (el.btnConfirmCreateSetlist) el.btnConfirmCreateSetlist.textContent = 'Create Setlist';
@@ -3371,6 +3537,8 @@
   function editCurrentSetlistDetails() {
     if (!currentSetlistId || !currentSetlist) return;
     editingSetlistId = currentSetlistId;
+    document.getElementById('gig-form-tools')?.classList.remove('hidden');
+    document.getElementById('btn-gig-form-ics')?.classList.toggle('hidden', !currentSetlist.showDate);
     if (el.modalSetlistTitle) el.modalSetlistTitle.textContent = 'Edit Gig & Setlist Details';
     if (el.modalSetlistSubtitle) el.modalSetlistSubtitle.textContent = 'Update schedule, venue, call time, map link, and notes';
     if (el.btnConfirmCreateSetlist) el.btnConfirmCreateSetlist.textContent = 'Save Changes';
@@ -3514,7 +3682,7 @@
     });
   }
 
-  function loadSetlist(id, data) {
+  function loadSetlist(id, data, pushState = true) {
     currentSetlistId = id;
     currentSetlist = data;
     el.setlistTitleDisplay.textContent = data.title || 'Setlist';
@@ -3522,7 +3690,7 @@
     if (el.btnSetlistSearchClear) el.btnSetlistSearchClear.classList.add('hidden');
     updateSetlistDateUI();
     renderSetlistSongs();
-    showScreen('setlist');
+    showScreen('setlist', pushState);
     if (window.setlistUnsub) window.setlistUnsub();
     if (db) {
       window.setlistUnsub = db.collection('setlists').doc(id).onSnapshot(doc => {
@@ -3549,7 +3717,14 @@
     if (el.btnSetlistSearchClear) el.btnSetlistSearchClear.classList.toggle('hidden', !q);
 
     if (items.length === 0) {
+      document.getElementById('btn-reset-played')?.classList.add('hidden');
       el.setlistSongList.innerHTML = '<div class="empty-illus"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg><span><strong>No songs yet</strong><br>Click <strong>+ Add Song</strong> to build your set.</span></div>';
+      return;
+    }
+
+    document.getElementById('btn-reset-played')?.classList.toggle('hidden', !playedSongs);
+    if (!songsLoaded && db) {
+      el.setlistSongList.innerHTML = '<div class="empty-illus"><span>Loading songs…</span></div>';
       return;
     }
 
@@ -3683,7 +3858,7 @@
     try {
       await db.collection('setlists').doc(id).delete();
       toast('Setlist deleted', 'info');
-      if (currentSetlistId === id) showScreen('home');
+      if (currentSetlistId === id && currentScreen !== 'home') navBack('#setlists');
     } catch (e) {
       toast(e?.code === 'permission-denied' ? 'Admin sign-in required to delete.' : 'Delete failed', 'error');
     }
@@ -3769,13 +3944,13 @@
     return copy;
   }
 
-  function startPerformance(idx) {
+  function startPerformance(idx, pushState = true) {
     perfSongIdx = idx;
     // Auto-size stage typography & 2-col layout to fill large displays cleanly
     perfFontSize = window.innerWidth >= 1400 ? 20 : (window.innerWidth >= 1024 ? 18 : 16);
     perfTwoCol = window.innerWidth >= 1280;
     syncPerfColButtons();
-    showScreen('performance');
+    showScreen('performance', pushState);
     renderPerformanceSong();
   }
 
@@ -3801,7 +3976,12 @@
     }
 
     const songData = getActivePerfSongData();
-    if (!songData) return;
+    if (!songData) {
+      el.perfSongTitle.textContent = songsLoaded ? 'Song not found' : 'Loading…';
+      el.perfSongArtist.textContent = '';
+      el.perfContent.innerHTML = '';
+      return;
+    }
     const pos = currentSetlist.songs.slice(0, perfSongIdx + 1).filter(s => !isSetlistNote(s)).length;
     el.perfProgress.textContent = `${pos} / ${songsOnly.length}`;
     el.perfSongTitle.textContent = songData.title || 'Untitled';
@@ -4426,7 +4606,7 @@
     el.btnRedo?.addEventListener('click', redo);
     safeBind('#btn-save-now', 'click', () => explicitSave(true));
     safeBind('#btn-new', 'click', () => guardUnsavedExit(newSheet));
-    safeBind('#btn-back-home', 'click', () => guardUnsavedExit(() => showScreen('home')));
+    safeBind('#btn-back-home', 'click', () => guardUnsavedExit(() => navBack('')));
     safeBind('#btn-toggle-sidebar', 'click', toggleSidebar);
     safeBind('#btn-sidebar-close', 'click', closeSidebar);
     el.sidebarOverlay?.addEventListener('click', closeSidebar);
@@ -4478,20 +4658,22 @@
         e.returnValue = '';
       }
     });
-    window.addEventListener('popstate', e => {
-      if (bypassPopstateGuard) return;
-      if (currentScreen === 'editor' && (isDirty || rawTextDirty)) {
-        history.pushState({ screen: 'editor' }, '', window.location.pathname + '#editor');
-        guardUnsavedExit(() => {
-          bypassPopstateGuard = true;
-          showScreen('home');
-          bypassPopstateGuard = false;
-        });
+    window.addEventListener('popstate', () => {
+      const skipGuard = skipLeaveGuard;
+      skipLeaveGuard = false;
+      if (!skipGuard && currentScreen === 'editor' && (isDirty || rawTextDirty)) {
+        const target = window.location.hash;
+        history.pushState({ from: target }, '', window.location.pathname + window.location.search + buildRoute());
+        guardUnsavedExit(() => navBack(target));
         return;
       }
-      const target = e.state?.screen || 'home';
-      if (target !== currentScreen) showScreen(target, false);
+      applyRoute(window.location.hash);
     });
+
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    window.visualViewport?.addEventListener('resize', syncViewport);
+    document.addEventListener('fullscreenchange', syncViewport);
 
     // Saved artists autocomplete (Tab completion + dropdown)
     attachArtistAutocomplete(el.quickArtist);
@@ -4632,7 +4814,7 @@
     }, 180));
 
     // Setlist controls
-    safeBind('#btn-setlist-back', 'click', () => showScreen('home'));
+    safeBind('#btn-setlist-back', 'click', () => navBack('#setlists'));
     safeBind('#btn-delete-setlist', 'click', () => deleteSetlistById(currentSetlistId, currentSetlist?.title));
     safeBind('#btn-play-setlist', 'click', () => {
       const first = (currentSetlist?.songs || []).findIndex(s => !isSetlistNote(s));
@@ -4671,6 +4853,8 @@
     });
     safeBind('#btn-deselect-all-songs', 'click', () => { selectedSongIds.clear(); renderAddSongResults(el.addSongSearch.value); });
     safeBind('#btn-confirm-create-setlist', 'click', confirmCreateSetlist);
+    safeBind('#btn-gig-form-notify', 'click', () => { if (currentSetlist) sendGigNotification({ ...currentSetlist, id: currentSetlistId }, currentSetlist.callTime ? 'soundcheck' : 'show', true); });
+    safeBind('#btn-gig-form-ics', 'click', () => { if (currentSetlist) downloadGigIcs({ ...currentSetlist, id: currentSetlistId }); });
     safeBind('#btn-cancel-create-setlist', 'click', () => el.modalCreateSetlist.classList.remove('open'));
     safeBind('#btn-close-create-setlist', 'click', () => el.modalCreateSetlist.classList.remove('open'));
     safeBind('#btn-confirm-add-note', 'click', confirmAddNote);
@@ -4719,9 +4903,9 @@
     });
 
     // Performance controls + swipe left/right
-    safeBind('#btn-perf-close', 'click', () => showScreen('setlist'));
-    safeBind('#btn-perf-next', 'click', () => { if (perfSongIdx < currentSetlist.songs.length - 1) { perfSongIdx++; renderPerformanceSong(); } });
-    safeBind('#btn-perf-prev', 'click', () => { if (perfSongIdx > 0) { perfSongIdx--; renderPerformanceSong(); } });
+    safeBind('#btn-perf-close', 'click', () => navBack(`#setlist/${encodeURIComponent(currentSetlistId || '')}`));
+    safeBind('#btn-perf-next', 'click', () => { if (perfSongIdx < currentSetlist.songs.length - 1) { perfSongIdx++; renderPerformanceSong(); commitRoute(true); } });
+    safeBind('#btn-perf-prev', 'click', () => { if (perfSongIdx > 0) { perfSongIdx--; renderPerformanceSong(); commitRoute(true); } });
     safeBind('#btn-perf-transpose-up', 'click', () => { const s = currentSetlist.songs[perfSongIdx]; s.transpose = (s.transpose || 0) + 1; renderPerformanceSong(); syncSetlist(); });
     safeBind('#btn-perf-transpose-down', 'click', () => { const s = currentSetlist.songs[perfSongIdx]; s.transpose = (s.transpose || 0) - 1; renderPerformanceSong(); syncSetlist(); });
     safeBind('#btn-perf-tempo-up', 'click', () => { const d = allSongs.find(x => x.id === currentSetlist.songs[perfSongIdx]?.id); if (d) { d.tempo = Math.min(300, (d.tempo || 120) + 2); el.perfTempoVal.textContent = d.tempo; } });
@@ -4875,6 +5059,7 @@
     el.sidebar?.classList.toggle('collapsed', !sidebarOpen);
 
     if (loadFromUrl()) {
+      document.documentElement.classList.remove('booting');
       syncMetaInputs();
       renderEditor();
       setCleanSnapshot('Saved locally');
@@ -4892,8 +5077,8 @@
     bindEvents();
     if (auth) auth.onAuthStateChanged(u => { currentUser = u; attachAdminListeners(u); updateAdminAuthUI(); });
     else updateAdminAuthUI();
-    showScreen('home', false);
-    switchHomeTab('songs');
+    applyRoute(window.location.hash, true);
+    document.documentElement.classList.remove('booting');
 
     // 1-second lightweight DOM ticker for live Soundcheck timer clocks
     setInterval(updateLiveClocks, 1000);
