@@ -1437,8 +1437,31 @@
   // PDF EXPORT (Styled Editorial Header + .WAV Watermark)
   // ═══════════════════════════════════════════════════════
   let pdfBrandCache = null;
+  // The site's header logo, recoloured dark for white paper (stays a transparent PNG)
+  function getPdfHeaderLogo() {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = 352; // the artwork inside the 380x120 file, without its empty margin
+          c.height = 92;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 14, 14, 352, 92, 0, 0, 352, 92);
+          ctx.globalCompositeOperation = 'source-in';
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/png'));
+        } catch (_) { resolve(null); }
+      };
+      img.onerror = () => resolve(null);
+      img.src = 'logo-wordmark.png';
+    });
+  }
+
   async function getPdfBrandAssets() {
     if (pdfBrandCache) return pdfBrandCache;
+    const header = await getPdfHeaderLogo();
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
@@ -1452,23 +1475,16 @@
           wctx.globalAlpha = 0.055;
           wctx.drawImage(img, 0, 0, wmCanvas.width, wmCanvas.height);
 
-          // 2. Crisp trimmed header emblem
-          const hCanvas = document.createElement('canvas');
-          hCanvas.width = 480;
-          hCanvas.height = 240;
-          const hctx = hCanvas.getContext('2d');
-          hctx.drawImage(img, 0, Math.round(img.naturalHeight * 0.25), img.naturalWidth, Math.round(img.naturalHeight * 0.5), 0, 0, 480, 240);
-
           pdfBrandCache = {
             watermark: wmCanvas.toDataURL('image/png'),
-            header: hCanvas.toDataURL('image/png')
+            header
           };
           resolve(pdfBrandCache);
         } catch (_) {
-          resolve({ watermark: null, header: null });
+          resolve({ watermark: null, header });
         }
       };
-      img.onerror = () => resolve({ watermark: null, header: null });
+      img.onerror = () => resolve({ watermark: null, header });
       img.src = 'LOGO BLACK.png';
     });
   }
@@ -1513,13 +1529,9 @@
       // Right-aligned brand emblem
       if (brand.header) {
         try {
-          doc.addImage(brand.header, 'PNG', pageW - mR - 28, 17, 28, 14, undefined, 'FAST');
+          doc.addImage(brand.header, 'PNG', pageW - mR - 32, 18, 32, 8.36, undefined, 'FAST');
         } catch (_) {}
       }
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6.5);
-      doc.setTextColor(100, 116, 139);
-      doc.text('DOTWAV SHEETS', pageW - mR, 33.8, { align: 'right' });
 
       // Title & Artist
       let y = 23;
