@@ -4748,15 +4748,7 @@
     safeBind('#btn-perf-fullscreen', 'click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); });
     el.perfPlayedToggle?.addEventListener('change', () => { const s = currentSetlist?.songs?.[perfSongIdx]; if (s) { s.played = el.perfPlayedToggle.checked; syncSetlist(); } });
 
-    let pTouchX = 0;
-    el.perfMain?.addEventListener('touchstart', e => { pTouchX = e.touches?.[0]?.clientX || 0; }, { passive: true });
-    el.perfMain?.addEventListener('touchend', e => {
-      const dx = (e.changedTouches?.[0]?.clientX || 0) - pTouchX;
-      if (Math.abs(dx) > 90) {
-        if (dx < 0 && perfSongIdx < (currentSetlist?.songs?.length || 0) - 1) { perfSongIdx++; renderPerformanceSong(); }
-        else if (dx > 0 && perfSongIdx > 0) { perfSongIdx--; renderPerformanceSong(); }
-      }
-    }, { passive: true });
+    // Song switching by swipe is intentionally disabled (use the prev/next buttons)
 
     // Naadan & Custom Ragam modals
     el.naadanModal?.addEventListener('click', e => { if (e.target === el.naadanModal) el.naadanModal.classList.remove('open'); });

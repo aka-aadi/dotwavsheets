@@ -3986,3 +3986,112 @@ body:not(.admin-unlocked) #btn-delete-setlist {
 .metro-beats-row.is-many-beats { flex-wrap: wrap; }
 .metro-beats-row.is-many-beats .metro-beat-group { flex-wrap: wrap; }
 .metro-beats-row.is-many-beats .metro-beat-pad { min-height: 84px; min-width: 58px; }
+
+
+/* ═══════════════════════════════════════════════════════
+   MOBILE OPTIMIZATION (compact sizing, no scrollbars, no side overflow)
+   ═══════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  html { font-size: 13px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html, body { max-width: 100vw; overflow-x: hidden; }
+
+  /* Hide every scrollbar on touch layouts (content still scrolls) */
+  * { scrollbar-width: none; -ms-overflow-style: none; }
+  *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+  /* Header + top bar */
+  .mobile-brand-header { padding: 8px 12px; }
+  .mobile-brand-header .brand-wordmark-img { height: 26px; width: auto; }
+  .home-topbar { padding: 8px 12px; gap: 6px; display: flex; flex-wrap: wrap; align-items: center; }
+  .home-topbar-heading { flex: 1 1 100%; display: flex; align-items: baseline; gap: 8px; }
+  .home-page-title { font-size: 1.2rem; line-height: 1.15; }
+  .home-page-subtitle { font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .home-topbar-controls { flex: 1 1 100%; width: 100%; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
+  .home-search-wrap { flex: 1 1 100%; max-width: none; min-width: 0; order: -1; }
+  .home-search-input { height: 36px; font-size: 0.9rem; }
+  .home-topbar-controls .btn { flex: 0 0 auto; height: 34px; padding: 0 12px; font-size: 0.8rem; }
+  .home-content { padding: 10px 10px 20px; }
+
+  /* Bottom nav: slimmer */
+  .home-sidebar { padding: 4px 6px; }
+  .home-nav-item { padding: 5px 2px; font-size: 0.64rem; gap: 2px; }
+  .home-nav-item svg { width: 18px; height: 18px; }
+  .home-main-area { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+
+  /* Songs dashboard cards */
+  .studio-bento-grid { gap: 8px; margin-bottom: 10px; }
+  .bento-card { padding: 11px 12px; border-radius: 16px; gap: 6px; }
+  .bento-big-num { font-size: 1.9rem; }
+  .bento-stat-mini-grid { gap: 4px 10px; }
+  .bento-charts-row { flex-direction: row !important; align-items: center; gap: 10px; }
+  .bento-donut-wrap { width: 64px; height: 64px; margin: 0; }
+  .bento-deco { display: none; }
+  .bento-quick-grid { gap: 6px; }
+  .bento-action-tile { padding: 8px 10px; }
+  .bento-action-tile > svg, .bento-action-tile > img { width: 15px; height: 15px; padding: 6px; border-radius: 9px; }
+  .bento-tile-text strong { font-size: 0.8rem; }
+  .bento-tile-text em { font-size: 0.64rem; }
+
+  /* Song list rows */
+  .songs-filter-bar { gap: 6px; }
+  .setlist-item { padding: 9px 10px; gap: 8px; }
+
+  /* Setlists page */
+  .setlists-grid { gap: 10px; }
+  .setlist-create-card {
+    min-height: 0; padding: 12px; flex-direction: row; gap: 12px; justify-content: flex-start; text-align: left; border-radius: 16px;
+  }
+  .setlist-create-card .setlist-create-icon { width: 38px; height: 38px; flex-shrink: 0; margin: 0; }
+  .setlist-create-card p { margin: 0; }
+  .setlist-card-lg { padding: 12px 14px; gap: 9px; border-radius: 16px; }
+  .setlist-card-title { font-size: 1.05rem; }
+  .sl-metric strong { font-size: 1.05rem; }
+
+  /* Setlist detail screen */
+  .setlist-header-pro { padding: 8px 10px; min-height: 0; gap: 6px; }
+  .setlist-header-pro .setlist-title-wrap h2 { font-size: 1.05rem; }
+  .setlist-toolbar-inner { padding: 8px 10px; gap: 8px; }
+  .setlist-gig-strip { font-size: 0.78rem; }
+  .setlist-gig-strip > * { padding: 8px 10px; border-radius: 12px; }
+  .setlist-controls-row { gap: 8px; }
+  .setlist-controls-row .setlist-toolbar-actions .btn { height: 34px; font-size: 0.78rem; }
+  .setlist-song-list { padding: 10px 10px 90px; gap: 7px; }
+  .setlist-item-title { font-size: 0.9rem; }
+
+  /* Instrument hubs */
+  .instrument-hub, .instrument-hub * { min-width: 0; }
+  .hub-top-row { gap: 8px; }
+  .chord-diagrams-grid, .chord-diagrams-grid.compact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .chord-card { padding: 8px; gap: 6px; border-radius: 14px; }
+  .chord-card-svg { padding: 4px 0; }
+  .chord-card-svg svg, .chord-card-svg .guitar-chord-svg { width: 100%; max-width: 100%; height: auto; }
+  .piano-diagrams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .piano-diagram-wrap { padding: 6px 4px; }
+  .hub-subtab { padding: 7px 12px; font-size: 0.8rem; white-space: nowrap; }
+
+  /* Metronome / tuner */
+  .metro-shell { min-height: 0; gap: 10px; }
+  .metro-hero-card, .metro-meter-card, .metro-pads-card { padding: 12px; border-radius: 16px; }
+  .metro-pulse-ring { width: 148px; height: 148px; }
+  .metro-bpm-input { font-size: 2.1rem; width: 70px; }
+  .metro-nudge-btn { height: 38px; }
+  .metro-sound-wrap { gap: 6px; }
+  .metro-beat-pad { min-height: 64px; }
+  .mbp-num { font-size: 1.3rem; }
+  .metro-subdiv-card { padding: 8px 6px; }
+  .pt-pad { min-height: 64px; }
+  .pt-pad-note { font-size: 1.1rem; }
+
+  /* Performance mode */
+  .performance-header { padding: 6px 10px; gap: 6px; }
+  .perf-controls { flex-wrap: nowrap; overflow-x: auto; gap: 5px; padding-bottom: 0; }
+  .perf-controls > * { flex-shrink: 0; }
+  .perf-title-wrap h2 { font-size: 0.98rem; }
+  .perf-footer { padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); }
+  .perf-main { touch-action: pan-y; overscroll-behavior-x: none; }
+}
+
+@media (max-width: 400px) {
+  html { font-size: 12.5px; }
+  .home-nav-item { font-size: 0.6rem; }
+}
