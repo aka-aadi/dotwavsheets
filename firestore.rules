@@ -1,0 +1,59 @@
+rules_version = '2';
+
+// DotWav Sheets — Firestore Security Rules
+// Owner Admin (aadityarakesh@gmail.com) can approve/revoke delete access for other users.
+// Bandmates can still read, create, and edit songs and setlists without logging in.
+//
+// To publish:
+// Firebase Console -> Build -> Firestore Database -> Rules -> Paste & Publish.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner() {
+      return request.auth != null
+        && (
+          (request.auth.token.email == 'aadityarakesh@gmail.com' && request.auth.token.email_verified == true)
+          || request.auth.token.email == 'admin@dotwavsheet.com'
+        );
+    }
+
+    function isApprovedAdmin() {
+      return isOwner()
+        || (
+          request.auth != null
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.token.email))
+        );
+    }
+
+    // Songs & Setlists: open collaboration for read/create/update; delete locked to Owner & approved admins
+    match /songs/{songId} {
+      allow read, create, update: if true;
+      allow delete: if isApprovedAdmin();
+    }
+
+    match /setlists/{setlistId} {
+      allow read, create, update: if true;
+      allow delete: if isApprovedAdmin();
+    }
+
+    // Approved admin emails list (managed exclusively by Owner)
+    match /admins/{adminEmail} {
+      allow read: if request.auth != null;
+      allow write: if isOwner();
+    }
+
+    // Pending admin access requests (users can request for their own email; Owner reviews & removes)
+    match /adminRequests/{reqEmail} {
+      allow create, update: if request.auth != null && request.auth.token.email == reqEmail;
+      allow read: if isOwner() || (request.auth != null && request.auth.token.email == reqEmail);
+      allow delete: if isOwner();
+    }
+
+    match /_health/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

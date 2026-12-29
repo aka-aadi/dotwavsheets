@@ -1,400 +1,1087 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>DotWav Sheets &mdash; Chord Sheet Creator for Musicians</title>
-  <meta name="description" content="Create professional chord sheets with lyrics and chords. Click to place chords above lyrics, transpose, and export to PDF.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>DotWav Sheets</title>
+  <meta name="description" content="Create professional chord sheets, upload PDFs, edit chords effortlessly, explore guitar &amp; piano diagrams, transpose, and perform live.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('dotwav-theme');
+        if (t !== 'light' && t !== 'dark') t = 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="jspdf.umd.min.js" defer></script>
-  <!-- Firebase SDK (Compat mode for simplicity) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <!-- Firebase SDK (Compat mode) -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-analytics-compat.js"></script>
-  <link rel="icon" type="image/png" href="logo.png">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js" defer></script>
+  <link rel="icon" type="image/png" sizes="512x512" href="logo.png?v=3">
+  <link rel="shortcut icon" type="image/png" href="logo.png?v=3">
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#08080d">
-  <link rel="apple-touch-icon" href="logo.png">
+  <meta name="theme-color" id="meta-theme-color" content="#0a0a0c">
+  <link rel="apple-touch-icon" href="logo.png?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css?v=20260629f">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <link rel="stylesheet" href="styles.css?v=20261229o">
 </head>
 <body>
-  <!-- HOME SCREEN — Revamped sidebar layout -->
-  <div id="home-screen" class="screen">
+  <!-- ══════════════════ HOME PORTAL ══════════════════ -->
+  <div id="home-screen" class="screen" data-active-tab="songs">
     <div class="home-layout">
 
-      <!-- Sidebar Nav -->
+      <!-- Sidebar Nav (Desktop) / Bottom Nav (Mobile) -->
       <aside class="home-sidebar">
         <div class="home-sidebar-logo">
-          <img src="logo.png" alt="Logo" class="home-sidebar-logo-image" style="width: 32px; height: 32px; object-fit: contain; border-radius: 8px;">
-          <span class="home-sidebar-logo-text">DotWav<span>Sheets</span></span>
+          <img src="logo-wordmark.png" alt="DotWav Sheets" class="brand-wordmark-img">
         </div>
 
-        <nav class="home-nav">
-          <button class="home-nav-item active" id="home-nav-songs" data-tab="songs">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        <nav class="home-nav" aria-label="Primary">
+          <button type="button" class="home-nav-item active" id="home-nav-songs" data-tab="songs">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
             <span>Songs</span>
             <span class="home-nav-count" id="nav-count-songs">0</span>
           </button>
-          <button class="home-nav-item" id="home-nav-setlists" data-tab="setlists">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <button type="button" class="home-nav-item" id="home-nav-setlists" data-tab="setlists">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg>
             <span>Setlists</span>
             <span class="home-nav-count" id="nav-count-setlists">0</span>
           </button>
-          <button class="home-nav-item" id="home-nav-violin" data-tab="violin">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C10 4 8 5 6 6c2 2 2 4 2 6s-1 4-2 6c2-1 4-1 6-1s4 0 6 1c-1-2-2-4-2-6s0-4 2-6c-2-1-4-2-6-4z"/><line x1="12" y1="8" x2="12" y2="16"/></svg>
-            <span>Violin &amp; Ragam</span>
+          <button type="button" class="home-nav-item" id="home-nav-guitar" data-tab="guitar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m11.9 12.1 4.5-4.5"/><path d="m21 3-3 3"/><path d="m15 3 6 6"/><path d="M10.5 13.5 8.5 15.5"/><path d="M15.2 10.6c1.2 1.2 1.2 3.1 0 4.3l-1.5 1.5c-1.8 1.8-4.7 1.8-6.5 0s-1.8-4.7 0-6.5l1.5-1.5c1.2-1.2 3.1-1.2 4.3 0"/><circle cx="9" cy="15" r="1.4"/></svg>
+            <span>Guitar</span>
+          </button>
+          <button type="button" class="home-nav-item" id="home-nav-piano" data-tab="piano">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v9"/><path d="M12 4v16"/><path d="M17 4v9"/><path d="M7 13v7"/><path d="M17 13v7"/><path d="M5.5 4v9h3V4"/><path d="M15.5 4v9h3V4"/></svg>
+            <span>Piano</span>
+          </button>
+          <button type="button" class="home-nav-item" id="home-nav-violin" data-tab="violin">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M8.5 6.5C8.5 4.8 10 3.5 12 3.5s3.5 1.3 3.5 3c0 1.4-1 2.2-1 3.5 0 1 1 1.7 1.8 2.8A4.2 4.2 0 0 1 12 19.5a4.2 4.2 0 0 1-4.3-6.7c.8-1.1 1.8-1.8 1.8-2.8 0-1.3-1-2.1-1-3.5Z"/><path d="M9.5 14h5"/></svg>
+            <span>Violin</span>
             <span class="home-nav-count" id="nav-count-violin">131</span>
+          </button>
+          <button type="button" class="home-nav-item" id="home-nav-metronome" data-tab="metronome">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21L10.5 3h3L18 21Z"/><path d="M12 17l5.5-9"/><circle cx="12" cy="17" r="1.4"/><line x1="7.5" y1="15" x2="16.5" y2="15"/></svg>
+            <span>Metronome</span>
           </button>
         </nav>
 
         <div class="home-sidebar-spacer"></div>
+
         <div class="home-sidebar-footer">
-          <p class="home-sidebar-brand">DOTWAVPROJECT</p>
-          <button id="btn-install-header" class="btn btn-primary btn-sm hidden" style="width:100%;justify-content:center;margin-top:8px;">Download App</button>
+          <div class="theme-seg-switch" role="group" aria-label="Theme">
+            <button type="button" class="theme-seg-btn active" id="theme-seg-dark" data-set-theme="dark">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              <span>Dark</span>
+            </button>
+            <button type="button" class="theme-seg-btn" id="theme-seg-light" data-set-theme="light">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+              <span>Light</span>
+            </button>
+          </div>
+          <button type="button" id="btn-admin-auth" class="btn-admin-lock" title="Lock or unlock delete access with your admin account">
+            <span class="admin-icon-locked"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+            <span class="admin-icon-unlocked hidden"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg></span>
+            <span id="btn-admin-auth-label">Admin Lock</span>
+          </button>
+          <button id="btn-install-header" class="btn btn-primary btn-sm hidden" style="width:100%;justify-content:center;margin-top:8px;">Install App</button>
+          <p class="home-sidebar-brand">DOTWAVPROJEKT</p>
         </div>
       </aside>
 
       <!-- Main content area -->
       <div class="home-main-area">
-
-        <!-- Mobile Brand Header -->
-        <div class="mobile-brand-header hidden-desktop" style="display:flex; justify-content:space-between; align-items:center; padding:16px; border-bottom:1px solid rgba(255,255,255,0.05);">
-          <div class="mobile-header-logo" style="margin:0; padding:0; border:none; display:flex; align-items:center; gap:12px;">
-            <img src="logo.png" alt="Logo" style="width: 32px; height: 32px; object-fit: contain; border-radius: 8px;">
-            <span class="home-sidebar-logo-text" style="font-size:1.1rem;font-weight:700;">DotWav<span style="color:var(--accent-primary)">Sheets</span></span>
-          </div>
-          <button id="btn-install-mobile" class="btn btn-primary" style="padding:6px 14px; font-size:0.8rem; border-radius:8px; font-weight:600;">Download App</button>
+        <div class="ptr-indicator" id="ptr-indicator" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
         </div>
 
-        <!-- Content -->
-        <div class="home-content" id="home-content-area" style="display:flex; flex-direction:column;">
+        <!-- Mobile Brand Header -->
+        <div class="mobile-brand-header hidden-desktop">
+          <div class="mobile-header-logo">
+            <img src="logo-wordmark.png" alt="DotWav Sheets" class="brand-wordmark-img sm">
+          </div>
+          <div class="mobile-header-actions">
+            <button type="button" class="btn btn-ghost btn-icon btn-admin-lock-mobile" id="btn-admin-auth-mobile" title="Admin Lock" aria-label="Admin access">
+              <span class="admin-icon-locked"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+              <span class="admin-icon-unlocked hidden"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg></span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-icon btn-theme-toggle" title="Toggle theme" aria-label="Toggle theme">
+              <span class="theme-icon-sun"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></span>
+              <span class="theme-icon-moon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
+            </button>
+            <button type="button" id="btn-install-mobile" class="btn btn-primary btn-sm hidden">Install</button>
+          </div>
+        </div>
 
-          <!-- Page Header -->
-          <div class="home-page-header" style="order:1;">
-            <div>
-              <h1 class="home-page-title" id="home-page-title">Your Songs</h1>
-              <p class="home-page-subtitle hidden-mobile" id="home-page-subtitle">Loading...</p>
-            </div>
+        <!-- Unified Sticky Top Header -->
+        <header class="home-topbar">
+          <div class="home-topbar-heading">
+            <h1 class="home-page-title" id="home-page-title">Your Songs</h1>
+            <p class="home-page-subtitle" id="home-page-subtitle">Loading library...</p>
           </div>
 
-          <!-- Top bar (Search/Import) -->
-          <header class="home-topbar" style="order:2; position:sticky; top:0; z-index:10; background:#080a0f;">
+          <div class="home-topbar-controls">
             <div class="home-search-wrap">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="home-search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="home-search" placeholder="Search songs or artists..." autocomplete="off" class="home-search-input">
+              <input type="text" id="home-search" placeholder="Search songs, artists..." autocomplete="off" class="home-search-input">
+              <button type="button" id="btn-home-search-clear" class="search-clear-btn hidden" aria-label="Clear search">&times;</button>
             </div>
-            <div class="home-topbar-spacer"></div>
-            <!-- Import button shown on songs tab only -->
-            <button type="button" class="naadan-import-trigger home-tab-only-songs" id="card-naadan-import" onclick="window.__openNaadanModal && window.__openNaadanModal()">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              Import from Naadan Chords
+
+            <button type="button" class="btn btn-secondary btn-sm home-tab-only-songs" id="btn-home-import-pdf" title="Upload PDF or paste chord sheet">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 12 15 15"/></svg>
+              <span>Import PDF</span>
             </button>
-            <!-- Ragam count shown on violin tab only -->
-            <span class="home-ragam-badge home-tab-only-violin hidden">Carnatic · <span id="ragam-count-badge">131</span> ragas</span>
-            <!-- New button -->
-            <button class="btn btn-primary btn-sm hidden-mobile" id="btn-home-new">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+
+            <button type="button" class="btn btn-accent-soft btn-sm home-tab-only-songs naadan-logo-btn" id="card-naadan-import" onclick="window.__openNaadanModal && window.__openNaadanModal()">
+              <img src="https://naadanchords.com/favicon.ico" width="15" height="15" alt="" class="naadan-btn-icon" onerror="this.style.display='none'">
+              <span class="hide-xs">Import from Naadan Chords</span>
+            </button>
+
+            <button type="button" class="btn btn-primary btn-sm" id="btn-home-new">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span id="btn-home-new-label">New Song</span>
             </button>
-          </header>
+          </div>
+        </header>
 
-          <div class="home-views-container" style="order:4; flex:1; display:flex; flex-direction:column;">
-            <!-- Songs View — table list -->
+        <!-- Scrollable Portal Content -->
+        <div class="home-content" id="home-content-area">
+          <div class="home-inner">
+
+            <!-- SONGS VIEW -->
             <div id="songs-view">
-            <div class="songs-table-wrap">
-              <!-- Table header -->
-              <div class="songs-table-header">
-                <span class="songs-col-num"></span>
-                <span class="songs-col-title">Title</span>
-                <span class="songs-col-key">Key</span>
-                <span class="songs-col-date">Date</span>
+              <!-- Editorial Studio Bento Overview -->
+              <div class="studio-bento-grid">
+                <!-- Card 1: Studio Analytics -->
+                <div class="bento-card bento-archive">
+                  <div class="bento-card-head-row">
+                    <div class="bento-eyebrow">Studio Analytics</div>
+                    <span class="bento-top-artist" id="bento-top-artist"></span>
+                  </div>
+                  <div class="bento-stats-row">
+                    <div class="bento-stat-big">
+                      <span class="bento-big-num" id="bento-stat-songs">0</span>
+                      <span class="bento-big-lbl">Total Songs</span>
+                    </div>
+                    <div class="bento-stat-mini-grid">
+                      <div class="bento-stat-mini"><strong id="bento-stat-bpm">&mdash;</strong><span>Avg BPM</span></div>
+                      <div class="bento-stat-mini"><strong id="bento-stat-setlists">0</strong><span>Setlists</span></div>
+                      <div class="bento-stat-mini"><strong id="bento-stat-keys">0</strong><span>Keys</span></div>
+                      <div class="bento-stat-mini"><strong id="bento-stat-artists">0</strong><span>Artists</span></div>
+                      <div class="bento-stat-mini"><strong id="bento-stat-runtime">~0m</strong><span>Runtime</span></div>
+                    </div>
+                  </div>
+                  <div class="bento-mode-split" id="bento-mode-split">
+                    <div class="bento-mode-bar"><div class="bento-mode-maj" id="bento-maj-bar" style="width:50%"></div></div>
+                    <div class="bento-mode-labels"><span id="bento-maj-lbl">Major 0%</span><span id="bento-min-lbl">Minor 0%</span></div>
+                  </div>
+                  <div class="bento-tempo-zones" id="bento-tempo-zones"></div>
+                  <div class="bento-setlist-progress" id="bento-setlist-progress">
+                    <div class="bsp-head">
+                      <select id="bento-analytics-setlist" class="select-ctrl compact bsp-select" aria-label="Select setlist for completion analytics"></select>
+                      <span class="bsp-gigs-done" id="bento-gigs-done">0 / 0 gigs completed</span>
+                    </div>
+                    <div class="bsp-bar"><div class="bsp-fill" id="bento-completed-bar" style="width:0%"></div></div>
+                    <div class="bsp-summary" id="bento-completed-summary">0 / 0 songs played</div>
+                  </div>
+                  <div class="bento-charts-row" id="bento-charts-row">
+                    <div class="bento-donut-wrap" id="bento-donut-chart" aria-label="Tempo distribution chart"></div>
+                    <div class="bento-bars-wrap">
+                      <span class="bento-chart-label">Songs by Key</span>
+                      <div class="bento-bars" id="bento-key-bars" aria-label="Filter songs by key"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Card 2: Upcoming Show (from Setlist Dates) -->
+                <div class="bento-card bento-recent" id="bento-upcoming-card" title="Click to open this setlist">
+                  <div class="bento-recent-glow" aria-hidden="true"></div>
+                  <div class="bento-recent-top">
+                    <span class="bento-eyebrow light">Upcoming Show</span>
+                    <span class="bento-recent-key" id="bento-show-countdown">Unscheduled</span>
+                  </div>
+                  <div class="bento-recent-info">
+                    <h3 class="bento-recent-title" id="bento-show-title">No upcoming show scheduled</h3>
+                    <p class="bento-recent-sub" id="bento-show-meta">Set a show date on any setlist to track countdown &amp; readiness</p>
+                  </div>
+                  <div class="bento-show-timers hidden" id="bento-show-timers"></div>
+                  <div class="bento-show-progress hidden" id="bento-show-progress-wrap">
+                    <div class="bento-show-pbar"><div class="bento-show-pfill" id="bento-show-pfill" style="width:0%"></div></div>
+                    <span id="bento-show-ready">0 / 0 songs ready</span>
+                  </div>
+                  <div class="bento-recent-foot">
+                    <button type="button" class="btn btn-ghost-light btn-sm hidden" id="bento-show-open">Open Setlist</button>
+                    <button type="button" class="btn btn-ghost-light btn-sm hidden" id="bento-show-notify" title="Send soundcheck push notification">Notify</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="bento-show-action">Schedule Setlist</button>
+                  </div>
+                </div>
+
+                <!-- Card 3: Quick Studio Actions -->
+                <div class="bento-card bento-quick">
+                  <div class="bento-eyebrow">Quick Studio</div>
+                  <div class="bento-quick-grid">
+                    <button type="button" class="bento-action-tile" id="bento-act-pdf">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 12 15 15"/></svg>
+                      <span>Upload PDF</span>
+                    </button>
+                    <button type="button" class="bento-action-tile" id="bento-act-new">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                      <span>New Sheet</span>
+                    </button>
+                    <button type="button" class="bento-action-tile" id="bento-act-naadan">
+                      <img src="https://naadanchords.com/favicon.ico" width="16" height="16" alt="" class="naadan-btn-icon" onerror="this.style.display='none'">
+                      <span>Import Naadan Chords</span>
+                    </button>
+                    <button type="button" class="bento-action-tile" id="bento-act-setlist">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg>
+                      <span>New Setlist</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-              <!-- Rows injected here -->
-              <div id="song-grid"></div>
-              <!-- Create row at bottom -->
-              <div class="song-create-row" id="card-create">
-                <span class="songs-col-num"></span>
-                <span class="song-create-label">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  Create new chord sheet
-                </span>
+
+              <div class="songs-filter-bar">
+                <div class="songs-filter-left">
+                  <select id="songs-key-filter" class="select-ctrl compact" aria-label="Filter by key">
+                    <option value="">All Keys</option>
+                    <option value="C">C</option><option value="C#">C# / Db</option><option value="D">D</option><option value="D#">D# / Eb</option>
+                    <option value="E">E</option><option value="F">F</option><option value="F#">F# / Gb</option><option value="G">G</option>
+                    <option value="G#">G# / Ab</option><option value="A">A</option><option value="A#">A# / Bb</option><option value="B">B</option>
+                  </select>
+                  <select id="songs-sort" class="select-ctrl compact" aria-label="Sort songs">
+                    <option value="recent">Recently Updated</option>
+                    <option value="title">Title (A–Z)</option>
+                    <option value="artist">Artist (A–Z)</option>
+                    <option value="key">Key</option>
+                  </select>
+                </div>
+                <span class="songs-showing-count" id="songs-showing-count"></span>
+              </div>
+
+              <div class="songs-table-wrap">
+                <div class="songs-table-header">
+                  <span class="songs-col-num">#</span>
+                  <span class="songs-col-title">Title &amp; Artist</span>
+                  <span class="songs-col-key">Key</span>
+                  <span class="songs-col-tempo hidden-mobile">Tempo</span>
+                  <span class="songs-col-date hidden-mobile">Updated</span>
+                  <span class="songs-col-actions"></span>
+                </div>
+                <div id="song-grid"></div>
+                <div class="song-create-row" id="card-create">
+                  <span class="songs-col-num">+</span>
+                  <span class="song-create-label">Create new chord sheet</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <!-- Setlists View -->
-          <div id="setlists-view" class="hidden">
-            <div class="setlists-grid" id="setlist-grid">
-              <!-- Create card -->
-              <div class="setlist-create-card" id="card-create-setlist">
-                <div class="setlist-create-icon">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                </div>
-                <div>
+            <!-- SETLISTS VIEW -->
+            <div id="setlists-view" class="hidden">
+              <div class="setlists-grid" id="setlist-grid">
+                <div class="setlist-create-card" id="card-create-setlist">
+                  <div class="setlist-create-icon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  </div>
                   <p class="setlist-create-title">New Setlist</p>
-                  <p class="setlist-create-sub">Create a performance set</p>
+                  <p class="setlist-create-sub">Organize songs for a gig</p>
                 </div>
               </div>
-              <!-- Setlist cards injected here -->
             </div>
-          </div>
 
-          <!-- Violin / Ragam View -->
-          <div id="violin-view" class="hidden">
-            <!-- Streamlined Header Controls -->
-            <div class="violin-top-controls" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; margin-bottom:12px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
-              
-              <!-- Tuner Inline -->
-              <div class="tuner-inline" style="display:flex; align-items:center; gap:12px;">
-                <div style="display:flex; align-items:center; gap:6px; color:var(--text-bright); font-weight:600; font-size:0.9rem;">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent-primary)"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
-                  Tuner
+            <!-- GUITAR HUB VIEW -->
+            <div id="guitar-view" class="hidden">
+              <div id="guitar-hub-root" class="instrument-hub"></div>
+            </div>
+
+            <!-- PIANO HUB VIEW -->
+            <div id="piano-view" class="hidden">
+              <div id="piano-hub-root" class="instrument-hub"></div>
+            </div>
+
+            <!-- VIOLIN & RAGAM VIEW (Subtabs: Ragams & Scales + Pro Tuner & Drone) -->
+            <div id="violin-view" class="hidden">
+              <div class="hub-top-row violin-top-row">
+                <div class="hub-subtabs" id="violin-subtabs">
+                  <button type="button" class="hub-subtab active" data-vsub="ragams">Ragams &amp; Scales</button>
+                  <button type="button" class="hub-subtab" data-vsub="tuner">Tuner</button>
                 </div>
-                <div style="display:flex; align-items:center; gap:6px;">
-                  <select id="tuner-note" class="scale-select" style="padding:4px 8px; font-size:0.8rem; background:rgba(255,255,255,0.05);">
-                    <option value="C">C</option>
-                    <option value="C#">C# / Db</option>
-                    <option value="D">D</option>
-                    <option value="D#">D# / Eb</option>
-                    <option value="E">E</option>
-                    <option value="F">F</option>
-                    <option value="F#">F# / Gb</option>
-                    <option value="G" selected>G</option>
-                    <option value="G#">G# / Ab</option>
-                    <option value="A">A</option>
-                    <option value="A#">A# / Bb</option>
-                    <option value="B">B</option>
+                <div class="violin-tone-controls">
+                  <label for="violin-tone-select">Tone</label>
+                  <select id="violin-tone-select" class="select-ctrl compact">
+                    <option value="concert_violin">Concert Violin</option>
+                    <option value="carnatic_violin">Carnatic Solo Violin</option>
+                    <option value="electric_violin">Electric Violin</option>
+                    <option value="chamber_strings">Chamber Strings</option>
+                    <option value="tanpura_drone">Tanpura / Shruti</option>
                   </select>
-                  <select id="tuner-octave" class="scale-select" style="padding:4px 8px; font-size:0.8rem; background:rgba(255,255,255,0.05);">
-                    <option value="2">2</option>
-                    <option value="3" selected>3</option>
-                    <option value="4">4</option>
-                    <option value="5">5</option>
-                  </select>
-                  <button id="btn-tuner-toggle" class="btn btn-primary" style="padding:4px 12px; font-size:0.8rem; border-radius:6px;">Play Pitch</button>
+                  <button type="button" id="btn-violin-drone" class="btn btn-secondary btn-sm" title="Play continuous Sa-Pa shruti drone">Sa-Pa Drone</button>
                 </div>
               </div>
 
-              <!-- Root Scale Selector Inline -->
-              <div class="scale-inline" style="display:flex; align-items:center; gap:8px;">
-                <label for="ragam-scale-select" style="font-size:0.75rem; color:#64748b; text-transform:uppercase; font-weight:600; letter-spacing:0.5px;">Root (Sa):</label>
-                <select id="ragam-scale-select" class="scale-select" style="padding:4px 8px; font-size:0.8rem; background:rgba(255,255,255,0.05);">
-                  <option value="C3">C3</option>
-                  <option value="C#3">C#3 / Db3</option>
-                  <option value="D3">D3</option>
-                  <option value="D#3">D#3 / Eb3</option>
-                  <option value="E3">E3</option>
-                  <option value="F3">F3</option>
-                  <option value="F#3">F#3 / Gb3</option>
-                  <option value="G3">G3</option>
-                  <option value="G#3">G#3 / Ab3</option>
-                  <option value="A3">A3</option>
-                  <option value="A#3">A#3 / Bb3</option>
-                  <option value="B3">B3</option>
-                  <option value="C4" selected>C4 (Middle C)</option>
-                  <option value="C#4">C#4 / Db4</option>
-                  <option value="D4">D4</option>
-                  <option value="D#4">D#4 / Eb4</option>
-                  <option value="E4">E4</option>
-                  <option value="F4">F4</option>
-                  <option value="F#4">F#4 / Gb4</option>
-                  <option value="G4">G4</option>
-                  <option value="G#4">G#4 / Ab4</option>
-                  <option value="A4">A4 (440Hz)</option>
-                </select>
+              <div id="violin-ragams-pane">
+                <div class="hub-toolbar-card violin-toolbar">
+                  <div class="filter-pills-container inline-pills">
+                    <button type="button" class="tradition-filter-btn active" data-tradition="all">All</button>
+                    <button type="button" class="tradition-filter-btn" data-tradition="carnatic">Carnatic</button>
+                    <button type="button" class="tradition-filter-btn" data-tradition="hindustani">Hindustani</button>
+                    <button type="button" class="tradition-filter-btn" data-tradition="western">Western</button>
+                  </div>
+                  <div class="hub-toolbar-group inline-row">
+                    <label for="ragam-scale-select">Root (Sa)</label>
+                    <select id="ragam-scale-select" class="select-ctrl compact">
+                      <option value="C3">C3</option><option value="C#3">C#3</option><option value="D3">D3</option><option value="D#3">D#3</option>
+                      <option value="E3">E3</option><option value="F3">F3</option><option value="F#3">F#3</option><option value="G3">G3</option>
+                      <option value="G#3">G#3</option><option value="A3">A3</option><option value="A#3">A#3</option><option value="B3">B3</option>
+                      <option value="C4" selected>C4 (Middle C)</option><option value="C#4">C#4</option><option value="D4">D4</option><option value="D#4">D#4</option>
+                      <option value="E4">E4</option><option value="F4">F4</option><option value="F#4">F#4</option><option value="G4">G4</option>
+                      <option value="G#4">G#4</option><option value="A4">A4 (440Hz)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="ragam-explorer" id="ragam-explorer">
+                  <div class="ragam-master-pane">
+                    <div class="ragam-master-list" id="ragam-list"></div>
+                  </div>
+                  <div class="ragam-detail-stage" id="ragam-detail-stage">
+                    <div class="ragam-stage-empty">Select any ragam from the list to explore its notes and hear its scale.</div>
+                  </div>
+                </div>
+
+                <div class="ragam-legend calm-legend">
+                  <span class="ragam-legend-item"><span class="ragam-legend-dot" style="background:var(--text-muted)"></span> Natural / Shuddha</span>
+                  <span class="ragam-legend-item"><span class="ragam-legend-dot" style="background:#f97316"></span> Flat / Komal (1)</span>
+                  <span class="ragam-legend-item"><span class="ragam-legend-dot" style="background:#06b6d4"></span> Variant (2)</span>
+                  <span class="ragam-legend-item"><span class="ragam-legend-dot" style="background:#a78bfa"></span> Sharp / Tivra (3)</span>
+                </div>
+              </div>
+
+              <div id="violin-tuner-pane" class="hidden">
+                <div id="violin-pro-tuner"></div>
               </div>
             </div>
 
-            <!-- Simplified Note Colors Legend -->
-            <div style="display:flex; gap:16px; font-size:0.75rem; color:#64748b; margin-bottom:12px; flex-wrap:wrap; padding:0 8px;">
-              <span style="display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,0.2)"></span> Natural / Shuddha</span>
-              <span style="display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#fb923c"></span> Flat / Komal</span>
-              <span style="display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#c4b5fd"></span> Sharp / Tivra</span>
-              <span style="display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#22d3ee"></span> Carnatic variant</span>
+            <!-- METRONOME HUB VIEW -->
+            <div id="metronome-view" class="hidden">
+              <div id="metronome-hub-root" class="instrument-hub"></div>
             </div>
 
-            <!-- Filter Pills for Tradition -->
-            <div class="filter-pills-container">
-              <button class="tradition-filter-btn active" data-tradition="all" style="padding:4px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.05); color:#e2e8f0; font-size:0.75rem; cursor:pointer;">All Traditions</button>
-              <button class="tradition-filter-btn" data-tradition="carnatic" style="padding:4px 12px; border-radius:12px; border:1px solid rgba(251,146,60,0.2); background:rgba(251,146,60,0.05); color:#fb923c; font-size:0.75rem; cursor:pointer;">South Indian (Carnatic)</button>
-              <button class="tradition-filter-btn" data-tradition="hindustani" style="padding:4px 12px; border-radius:12px; border:1px solid rgba(34,211,238,0.2); background:rgba(34,211,238,0.05); color:#22d3ee; font-size:0.75rem; cursor:pointer;">North Indian (Hindustani)</button>
-              <button class="tradition-filter-btn" data-tradition="western" style="padding:4px 12px; border-radius:12px; border:1px solid rgba(167,139,250,0.2); background:rgba(167,139,250,0.05); color:#c4b5fd; font-size:0.75rem; cursor:pointer;">Western Scales</button>
-            </div>
-
-            <!-- Ragam rows injected here -->
-            <div id="ragam-list"></div>
-          </div> <!-- /violin-view -->
-          
-          </div> <!-- /home-views-container -->
-
-          <!-- Mobile Footer -->
-          <div class="mobile-footer hidden-desktop" style="order:5; padding:24px 16px; border-top:1px solid rgba(255,255,255,0.05); display:flex; justify-content:space-between; align-items:center; margin-top:24px;">
-            <span style="font-family:'JetBrains Mono',monospace; font-size:0.7rem; letter-spacing:0.1em; color:#e2e8f0; font-weight:700;">DOTWAVPROJEKT</span>
-            <span style="font-size:0.7rem; color:#64748b;">powered by <span style="background:var(--accent-primary); color:#fff; padding:2px 4px; border-radius:4px; font-weight:700; font-size:0.6rem; margin:0 2px;">NC</span> Naadan Chords</span>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
-        </div><!-- /home-content -->
-      </div><!-- /home-main-area -->
-    </div><!-- /home-layout -->
-  </div><!-- /home-screen -->
-
-  <!-- SETLIST EDITOR SCREEN -->
+  <!-- ══════════════════ SETLIST SCREEN ══════════════════ -->
   <div id="setlist-screen" class="screen hidden">
-    <header id="setlist-header" class="app-header-shared">
+    <header id="setlist-header" class="app-header-shared setlist-header-pro">
       <div class="header-left">
-        <button class="btn btn-ghost" id="btn-setlist-back">
+        <button type="button" class="btn btn-ghost btn-icon setlist-back-btn" id="btn-setlist-back" title="Back to Setlists">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
         </button>
-        <h2 id="setlist-title-display">Setlist Name</h2>
+        <div class="setlist-title-wrap">
+          <h2 id="setlist-title-display" title="Click to rename setlist">Setlist Name</h2>
+          <span class="setlist-subtitle-count" id="setlist-progress-text">0 songs</span>
+        </div>
       </div>
-      <div class="header-right">
-        <button class="btn btn-ghost btn-sm" id="btn-add-note">Add Note</button>
-        <button class="btn btn-primary btn-sm" id="btn-add-song">+ Add Song</button>
-        <button class="btn btn-ghost btn-sm" id="btn-delete-setlist"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button>
+      <div class="header-right setlist-header-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-setlist-details" title="Edit gig date, time, venue &amp; maps">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span class="hide-xs">Edit Gig</span>
+        </button>
+        <button type="button" class="btn btn-primary btn-sm setlist-perform-btn" id="btn-play-setlist">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span class="hide-xs">Perform</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-icon btn-theme-toggle" title="Toggle theme" aria-label="Toggle theme">
+          <span class="theme-icon-sun"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></span>
+          <span class="theme-icon-moon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-icon btn-danger-ghost" id="btn-delete-setlist" title="Delete Setlist">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button>
       </div>
     </header>
-    <main class="setlist-main">
-      <div id="setlist-song-list" class="setlist-song-list">
-        <!-- Setlist songs injected here -->
+
+    <div class="setlist-toolbar setlist-control-deck">
+      <div class="setlist-toolbar-inner">
+        <div id="setlist-gig-strip" class="setlist-gig-strip"></div>
+        <div class="setlist-controls-row">
+          <div class="home-search-wrap setlist-search-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="home-search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="setlist-search" placeholder="Search in this setlist by title, artist, key, or note..." autocomplete="off" class="home-search-input">
+            <button type="button" id="btn-setlist-search-clear" class="search-clear-btn hidden" aria-label="Clear setlist search">&times;</button>
+          </div>
+          <div class="setlist-toolbar-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-played" title="Unmark all played songs">Reset Played</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-note">+ Note</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-add-song">+ Add Song</button>
+          </div>
+        </div>
       </div>
+    </div>
+
+    <main class="setlist-main">
+      <div id="setlist-song-list" class="setlist-song-list"></div>
     </main>
   </div>
 
-  <!-- PERFORMANCE SCREEN -->
+  <!-- ══════════════════ PERFORMANCE SCREEN ══════════════════ -->
   <div id="performance-screen" class="screen hidden">
     <header class="performance-header">
-      <div class="perf-header-left">
-        <button class="btn btn-ghost" id="btn-perf-close">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-        <button class="btn btn-ghost btn-fullscreen" id="btn-perf-fullscreen" title="Toggle Fullscreen">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-        </button>
-      </div>
-      <div class="perf-title-wrap">
-        <h2 id="perf-song-title">Song Title</h2>
-        <span id="perf-song-artist">Artist</span>
-      </div>
-      <div class="perf-controls">
-        <div class="perf-control-group">
-          <button class="btn btn-ghost btn-sm" id="btn-perf-tempo-down">&minus;</button>
-          <div class="perf-val-wrap">
-            <span id="perf-tempo-val" class="perf-val">120</span>
-            <span class="perf-unit">BPM</span>
+      <div class="perf-header-brand">
+        <div class="perf-nav-cluster">
+          <button type="button" class="btn btn-ghost btn-icon" id="btn-perf-close" title="Close performance">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+          <button type="button" class="btn btn-ghost btn-icon btn-fullscreen" id="btn-perf-fullscreen" title="Toggle Fullscreen">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          </button>
+          <button type="button" class="btn btn-ghost btn-icon btn-theme-toggle" title="Toggle theme" aria-label="Toggle theme">
+            <span class="theme-icon-sun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></span>
+            <span class="theme-icon-moon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
+          </button>
+        </div>
+
+        <div class="perf-title-wrap">
+          <h2 id="perf-song-title">Song Title</h2>
+          <div class="perf-meta-sub">
+            <span id="perf-song-artist">Artist</span>
+            <span class="perf-key-badge" id="perf-key-badge">C</span>
           </div>
-          <button class="btn btn-ghost btn-sm" id="btn-perf-tempo-up">+</button>
+        </div>
+      </div>
+
+      <div class="perf-controls">
+        <div class="perf-pod perf-pod-display">
+          <button type="button" class="perf-pod-btn" id="btn-perf-font-down" title="Smaller text">A&minus;</button>
+          <button type="button" class="perf-pod-btn" id="btn-perf-font-up" title="Larger text">A+</button>
+          <span class="perf-pod-sep hidden-mobile"></span>
+          <div class="col-seg-switch hidden-mobile" role="group" aria-label="Page columns">
+            <button type="button" class="col-seg-btn" id="btn-perf-col-1" title="Single column layout">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="12" height="12" rx="2"/></svg>
+              <span>1 Col</span>
+            </button>
+            <button type="button" class="col-seg-btn" id="btn-perf-col-2" title="Side-by-side 2 column layout">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="2" width="5.5" height="12" rx="1.5"/><rect x="9" y="2" width="5.5" height="12" rx="1.5"/></svg>
+              <span>2 Col</span>
+            </button>
+          </div>
+          <button type="button" class="perf-pod-btn" id="btn-perf-chords" title="Toggle chord diagrams">Chords</button>
         </div>
 
-        <div class="perf-control-group">
-          <button class="btn btn-ghost btn-sm" id="btn-perf-transpose-down">&minus;1</button>
+        <div class="perf-pod perf-pod-transpose">
+          <span class="perf-pod-label">KEY</span>
+          <button type="button" class="perf-pod-btn" id="btn-perf-transpose-down" title="Transpose down">&minus;</button>
           <span id="perf-transpose-val" class="transpose-value">0</span>
-          <button class="btn btn-ghost btn-sm" id="btn-perf-transpose-up">+1</button>
+          <button type="button" class="perf-pod-btn" id="btn-perf-transpose-up" title="Transpose up">+</button>
         </div>
 
-        <div class="perf-control-group scroll-group">
-          <button class="btn btn-ghost btn-sm btn-scroll" id="perf-scroll-toggle">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="7 13 12 18 17 13"/><polyline points="7 6 12 11 17 6"/></svg>
-            <span>Auto Scroll</span>
+        <div class="perf-pod perf-pod-tempo">
+          <button type="button" class="perf-pod-btn" id="btn-perf-tempo-down" title="Slower">&minus;</button>
+          <button type="button" class="perf-val-wrap btn-metronome" id="btn-perf-metronome" title="Click to toggle metronome beep">
+            <span class="perf-tempo-line"><span class="metro-dot"></span><span id="perf-tempo-val" class="perf-val">120</span></span>
+            <span class="perf-unit">BPM</span>
+          </button>
+          <button type="button" class="perf-pod-btn" id="btn-perf-tempo-up" title="Faster">+</button>
+        </div>
+
+        <div class="perf-pod perf-pod-scroll scroll-group">
+          <button type="button" class="perf-pod-btn btn-scroll" id="perf-scroll-toggle">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="7 13 12 18 17 13"/><polyline points="7 6 12 11 17 6"/></svg>
+            <span>Scroll</span>
           </button>
           <span class="perf-speed-label">Speed</span>
-          <input type="range" id="perf-scroll-speed" min="1" max="100" value="50" class="perf-speed-slider">
+          <input type="range" id="perf-scroll-speed" min="1" max="100" value="45" class="perf-speed-slider">
         </div>
       </div>
     </header>
+
+    <div id="perf-chords-strip" class="chords-strip-panel hidden"></div>
+
     <main id="perf-main" class="perf-main">
-      <div id="perf-content" class="preview-content"></div>
+      <div id="perf-content" class="preview-content perf-preview"></div>
     </main>
+
     <footer class="perf-footer">
-      <button class="btn btn-ghost btn-perf-nav" id="btn-perf-prev"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg></button>
+      <button type="button" class="btn btn-ghost btn-perf-nav" id="btn-perf-prev" aria-label="Previous song">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
       <div class="perf-footer-center">
         <label class="toggle-switch" id="perf-played-toggle-wrapper">
           <input type="checkbox" id="perf-played-toggle">
           <span class="slider"></span>
-          <span class="toggle-label" style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Played</span>
+          <span class="toggle-label">Played</span>
         </label>
         <div id="perf-progress">1 / 5</div>
       </div>
-      <button class="btn btn-ghost btn-perf-nav" id="btn-perf-next"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></button>
+      <button type="button" class="btn btn-ghost btn-perf-nav" id="btn-perf-next" aria-label="Next song">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
     </footer>
+  </div>
+
+  <!-- ══════════════════ EDITOR SCREEN ══════════════════ -->
+  <div id="editor-screen" class="screen hidden">
+    <header id="app-header">
+      <div class="header-left">
+        <button type="button" class="btn btn-ghost btn-icon" id="btn-back-home" title="Back to Home">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        </button>
+        <div class="logo">
+          <img src="logo-wordmark.png" alt="DotWav Sheets" class="brand-wordmark-img sm hide-xs">
+          <img src="logo-icon.png" alt="DotWav Sheets" class="brand-icon-img show-xs-only">
+        </div>
+      </div>
+
+      <div class="header-center">
+        <div class="tab-bar" id="tab-bar">
+          <button type="button" class="tab active" data-tab="edit" id="tab-edit">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            <span>Visual</span>
+          </button>
+          <button type="button" class="tab hide-below-lg" data-tab="split" id="tab-split">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+            <span>Split</span>
+          </button>
+          <button type="button" class="tab" data-tab="raw" id="tab-raw">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            <span>Text</span>
+          </button>
+          <button type="button" class="tab" data-tab="preview" id="tab-preview">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Preview</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button type="button" class="btn btn-ghost btn-icon hide-xs" id="btn-undo" title="Undo (Ctrl+Z)" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        </button>
+        <button type="button" class="btn btn-ghost btn-icon hide-xs" id="btn-redo" title="Redo (Ctrl+Y)" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+        </button>
+        <button type="button" class="btn btn-primary btn-sm btn-save-now" id="btn-save-now" title="Save now">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
+          <span>Save</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-icon btn-theme-toggle" title="Toggle theme" aria-label="Toggle theme">
+          <span class="theme-icon-sun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></span>
+          <span class="theme-icon-moon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-icon" id="btn-new" title="New Sheet">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+        </button>
+        <button type="button" class="btn btn-ghost btn-icon" id="btn-toggle-sidebar" title="Song Inspector">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Inline Song Metadata Quick-Bar -->
+    <div class="meta-quickbar">
+      <input type="text" id="quick-title" class="quick-input quick-title" placeholder="Song Title" autocomplete="off">
+      <input type="text" id="quick-artist" class="quick-input quick-artist" placeholder="Artist / Band" autocomplete="off">
+      <div class="quick-meta-pills">
+        <select id="quick-key" class="select-ctrl compact" aria-label="Key">
+          <option value="C">C</option><option value="C#">C#</option><option value="D">D</option><option value="D#">D#</option>
+          <option value="E">E</option><option value="F">F</option><option value="F#">F#</option><option value="G">G</option>
+          <option value="G#">G#</option><option value="A">A</option><option value="A#">A#</option><option value="B">B</option>
+        </select>
+        <select id="quick-mode" class="select-ctrl compact" aria-label="Mode">
+          <option value="major">Maj</option><option value="minor">Min</option>
+        </select>
+        <div class="quick-bpm-wrap">
+          <input type="number" id="quick-tempo" min="20" max="300" value="120" aria-label="Tempo BPM">
+          <span>BPM</span>
+        </div>
+        <select id="quick-capo" class="select-ctrl compact hide-xs" aria-label="Capo">
+          <option value="0">Capo 0</option><option value="1">Capo 1</option><option value="2">Capo 2</option><option value="3">Capo 3</option>
+          <option value="4">Capo 4</option><option value="5">Capo 5</option><option value="6">Capo 6</option><option value="7">Capo 7</option>
+          <option value="8">Capo 8</option><option value="9">Capo 9</option>
+        </select>
+      </div>
+    </div>
+
+    <main id="app-main">
+      <!-- VISUAL EDITOR PANEL -->
+      <section class="editor-panel" id="editor-panel">
+        <div class="editor-toolbar">
+          <div class="toolbar-left">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-line" title="Add lyric line">+ Line</button>
+            <button type="button" class="btn btn-accent-soft btn-sm" id="btn-add-chords" title="Add chord-only line for Intro, Solo, Riff">+ Chords / Intro</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-cue" title="Add Break, Interlude, Instrumental or Pause cue">+ Break / Cue</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-add-section" title="Add section header">+ Section</button>
+          </div>
+          <div class="toolbar-right">
+            <span class="insert-indicator-hint" id="insert-indicator-hint" title="Click any row to change where new lines are inserted"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-editor-chords" title="Show chord diagrams used in this song">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              <span>Chord Diagrams</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-import">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Import Text / PDF</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="editor-chords-strip" class="chords-strip-panel hidden"></div>
+
+        <div class="editor-scroll" id="editor-scroll">
+          <div class="editor-content" id="editor-content"></div>
+
+          <!-- Rich Chord Picker Popover (Bottom Sheet on Mobile) -->
+          <div class="chord-popup" id="chord-popup" role="dialog" aria-label="Edit chord">
+            <div class="chord-popup-head">
+              <span class="chord-popup-title" id="chord-popup-title">Add Chord</span>
+              <div class="chord-popup-nudge">
+                <button type="button" class="btn-chip" id="btn-chord-left" title="Move left 1 char">&larr;</button>
+                <button type="button" class="btn-chip" id="btn-chord-right" title="Move right 1 char">&rarr;</button>
+              </div>
+              <button type="button" class="btn-chip" id="btn-chord-close" aria-label="Close">&times;</button>
+            </div>
+            <div class="chord-popup-input-row">
+              <input type="text" id="chord-popup-input" autocomplete="off" spellcheck="false" placeholder="e.g. Am7, E/G#, Dsus4">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-chord-save">Save</button>
+              <button type="button" class="btn btn-ghost btn-sm btn-danger-ghost" id="btn-chord-del" title="Remove chord">Del</button>
+            </div>
+            <div class="chord-popup-mods" id="chord-popup-mods">
+              <button type="button" class="mod-chip" data-mod="m">m</button>
+              <button type="button" class="mod-chip" data-mod="7">7</button>
+              <button type="button" class="mod-chip" data-mod="maj7">maj7</button>
+              <button type="button" class="mod-chip" data-mod="m7">m7</button>
+              <button type="button" class="mod-chip" data-mod="sus4">sus4</button>
+              <button type="button" class="mod-chip" data-mod="sus2">sus2</button>
+              <button type="button" class="mod-chip" data-mod="add9">add9</button>
+              <button type="button" class="mod-chip" data-mod="dim">dim</button>
+              <button type="button" class="mod-chip" data-mod="/">/</button>
+            </div>
+            <div class="chord-popup-section">
+              <span class="chord-popup-label" id="chord-palette-key-label">Key Chords</span>
+              <div class="chord-palette-grid" id="chord-palette-key"></div>
+            </div>
+            <div class="chord-popup-section" id="chord-palette-recent-wrap">
+              <span class="chord-popup-label">In This Song</span>
+              <div class="chord-palette-grid" id="chord-palette-recent"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="selection-bar" id="selection-bar">
+          <span class="sel-count" id="sel-count">0 selected</span>
+          <div class="sel-actions">
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-sel-up">&uarr; Up</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-sel-down">&darr; Down</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-sel-dup">Duplicate</button>
+            <button type="button" class="btn btn-sm btn-ghost btn-danger-ghost" id="btn-sel-del">Delete</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost" id="btn-sel-clear">Clear</button>
+        </div>
+      </section>
+
+      <!-- RAW TEXT EDITOR PANEL -->
+      <section class="raw-panel hidden" id="raw-panel">
+        <div class="editor-toolbar">
+          <div class="toolbar-left">
+            <span class="toolbar-label">Raw Chord Sheet Text</span>
+            <span class="toolbar-hint">Edit chords directly above lyrics, use <code>INTRO</code> / <code>VERSE</code> headers, or <code>Dm F A# C x4</code></span>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-raw-apply">Apply to Visual Editor</button>
+          </div>
+        </div>
+        <textarea id="raw-editor-textarea" class="raw-editor-textarea" spellcheck="false" placeholder="Type or paste chords above lyrics..."></textarea>
+      </section>
+
+      <!-- PREVIEW PANEL -->
+      <section class="preview-panel hidden" id="preview-panel">
+        <div class="preview-toolbar">
+          <div class="toolbar-left">
+            <span class="toolbar-label">Live Preview</span>
+            <span class="toolbar-hint">Exact print &amp; stage spacing</span>
+          </div>
+          <div class="toolbar-right">
+            <div class="col-seg-switch hidden-mobile" role="group" aria-label="Page columns">
+              <button type="button" class="col-seg-btn" id="btn-preview-col-1" title="Single column layout">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="12" height="12" rx="2"/></svg>
+                <span>1 Col</span>
+              </button>
+              <button type="button" class="col-seg-btn" id="btn-preview-col-2" title="Side-by-side 2 column layout">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="2" width="5.5" height="12" rx="1.5"/><rect x="9" y="2" width="5.5" height="12" rx="1.5"/></svg>
+                <span>2 Col</span>
+              </button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-preview-chords">Chord Diagrams</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-preview-export-pdf">Download PDF</button>
+          </div>
+        </div>
+        <div id="preview-chords-strip" class="chords-strip-panel hidden"></div>
+        <div class="preview-content" id="preview-content"></div>
+      </section>
+
+      <!-- INSPECTOR SIDEBAR -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-mobile-header">
+          <h3>Song Inspector</h3>
+          <button type="button" class="btn btn-ghost btn-icon" id="btn-sidebar-close">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <div class="sidebar-section">
+          <h3 class="sidebar-heading">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            Song Details
+          </h3>
+          <div class="form-group"><label for="input-title">Title</label><input type="text" id="input-title" placeholder="Song title" autocomplete="off"></div>
+          <div class="form-group"><label for="input-artist">Artist</label><input type="text" id="input-artist" placeholder="Artist / Band" autocomplete="off"></div>
+          <div class="form-row">
+            <div class="form-group"><label for="key-select">Key</label>
+              <select id="key-select"><option value="C">C</option><option value="C#">C&#9839; / D&#9837;</option><option value="D">D</option><option value="D#">D&#9839; / E&#9837;</option><option value="E">E</option><option value="F">F</option><option value="F#">F&#9839; / G&#9837;</option><option value="G">G</option><option value="G#">G&#9839; / A&#9837;</option><option value="A">A</option><option value="A#">A&#9839; / B&#9837;</option><option value="B">B</option></select>
+            </div>
+            <div class="form-group"><label for="key-mode">Mode</label>
+              <select id="key-mode"><option value="major">Major</option><option value="minor">Minor</option></select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label for="input-tempo">Tempo</label>
+              <div class="tempo-input-wrap"><input type="number" id="input-tempo" min="20" max="300" value="120" step="1"><span class="tempo-unit">BPM</span></div>
+            </div>
+            <div class="form-group"><label for="input-capo">Capo</label>
+              <select id="input-capo"><option value="0">No Capo</option><option value="1">Capo 1</option><option value="2">Capo 2</option><option value="3">Capo 3</option><option value="4">Capo 4</option><option value="5">Capo 5</option><option value="6">Capo 6</option><option value="7">Capo 7</option><option value="8">Capo 8</option><option value="9">Capo 9</option></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h3 class="sidebar-heading">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            Transpose
+          </h3>
+          <div class="transpose-controls">
+            <button type="button" class="btn btn-transpose" id="btn-transpose-down">&minus;1 Semitone</button>
+            <div class="transpose-display"><span class="transpose-label">Transposed</span><span class="transpose-value" id="transpose-value">0</span></div>
+            <button type="button" class="btn btn-transpose" id="btn-transpose-up">+1 Semitone</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-transpose-reset">Reset</button>
+          </div>
+          <div class="form-group" style="margin-top:14px;">
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggle-sharps">
+              <span class="slider"></span>
+              <span class="toggle-label">Prefer Sharps (no flats)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <h3 class="sidebar-heading">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Export &amp; Share
+          </h3>
+          <button type="button" class="btn btn-primary btn-export" id="btn-export-pdf">Download PDF</button>
+          <button type="button" class="btn btn-secondary btn-share" id="btn-share" style="width:100%;justify-content:center;margin-top:8px;">Copy Share Link</button>
+          <p class="export-hint">Cross-device link or clean printable PDF chord sheet.</p>
+        </div>
+
+        <div class="sidebar-section sidebar-section-muted">
+          <h3 class="sidebar-heading">Shortcuts</h3>
+          <ul class="shortcut-list">
+            <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> <span>Undo</span></li>
+            <li><kbd>Ctrl</kbd>+<kbd>Y</kbd> <span>Redo</span></li>
+            <li><kbd>Ctrl</kbd>+<kbd>&uarr;</kbd>/<kbd>&darr;</kbd> <span>Transpose</span></li>
+            <li><kbd>Ctrl</kbd>+<kbd>P</kbd> <span>Toggle Preview</span></li>
+            <li><kbd>Ctrl</kbd>+<kbd>E</kbd> <span>Export PDF</span></li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ══════════════════ MODALS ══════════════════ -->
+
+  <!-- UNIFIED IMPORT MODAL (PDF Upload + Smart Text Paste) -->
+  <div class="modal-overlay" id="import-modal">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div>
+          <h2>Import Chord Sheet</h2>
+          <p class="modal-subtitle">Upload a PDF (e.g. Moises / chord sheets) or paste chords &amp; lyrics</p>
+        </div>
+        <button type="button" class="modal-close" id="btn-import-close">&times;</button>
+      </div>
+
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-import-tab="pdf" id="import-tab-pdf">Upload PDF</button>
+        <button type="button" class="modal-tab" data-import-tab="text" id="import-tab-text">Paste Chords / Lyrics</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- PDF TAB -->
+        <div id="import-pane-pdf">
+          <div class="pdf-dropzone" id="pdf-dropzone" tabindex="0" role="button" aria-label="Upload PDF file">
+            <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" hidden>
+            <div class="pdf-dropzone-icon">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 12 15 15"/></svg>
+            </div>
+            <p class="pdf-dz-title">Drop a PDF file here, or <span>browse</span></p>
+            <p class="pdf-dz-sub">Supports Moises exports, multi-page chord sheets, chords-above-lyrics, and intro progressions</p>
+          </div>
+
+          <div id="pdf-parse-status" class="pdf-status hidden"></div>
+
+          <div id="pdf-preview-box" class="pdf-preview-box hidden">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pdf-meta-title">Title</label>
+                <input type="text" id="pdf-meta-title" placeholder="Song Title">
+              </div>
+              <div class="form-group">
+                <label for="pdf-meta-artist">Artist</label>
+                <input type="text" id="pdf-meta-artist" placeholder="Artist (optional)">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pdf-meta-key">Key</label>
+                <select id="pdf-meta-key">
+                  <option value="C">C</option><option value="C#">C#</option><option value="D">D</option><option value="D#">D#</option>
+                  <option value="E">E</option><option value="F">F</option><option value="F#">F#</option><option value="G">G</option>
+                  <option value="G#">G#</option><option value="A">A</option><option value="A#">A#</option><option value="B">B</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="pdf-meta-mode">Mode</label>
+                <select id="pdf-meta-mode">
+                  <option value="major">Major</option><option value="minor">Minor</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="pdf-meta-tempo">Tempo</label>
+                <input type="number" id="pdf-meta-tempo" value="120" min="20" max="300">
+              </div>
+            </div>
+            <div class="pdf-stats-bar" id="pdf-stats-bar"></div>
+            <div class="pdf-lines-preview" id="pdf-lines-preview"></div>
+          </div>
+        </div>
+
+        <!-- TEXT TAB -->
+        <div id="import-pane-text" class="hidden">
+          <p class="modal-desc">Paste chords above lyrics, standalone intro progressions (<code>Dm F A# C x4</code>), section headers (<code>VERSE</code>, <code>CHORUS</code>), or <code>[Chord]</code> notation. Alignment is preserved automatically.</p>
+          <textarea id="import-textarea" spellcheck="false" placeholder="While My Guitar Gently Weeps
+Key: A minor
+
+INTRO
+Am   G   D   E   x2
+
+VERSE 1
+Am      Am7       D          Dm Dsus4
+I look at you all see the love there that's sleeping
+Am      G        C   E
+While my guitar gently weeps"></textarea>
+          <div class="import-detect-hint" id="import-detect-hint"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <label class="modal-checkbox" id="import-replace-wrap">
+          <input type="checkbox" id="import-replace" checked>
+          <span>Replace current sheet</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="btn-import-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btn-import-confirm">Add to Portal</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ADD TO SETLIST MODAL -->
   <div class="modal-overlay" id="add-song-modal">
     <div class="modal">
       <div class="modal-header">
-        <h2>Add Song to Setlist</h2>
-        <button class="modal-close" id="btn-add-song-close">&times;</button>
+        <h2>Add Songs to Setlist</h2>
+        <button type="button" class="modal-close" id="btn-add-song-close">&times;</button>
       </div>
       <div class="modal-body">
         <input type="text" id="add-song-search" placeholder="Search songs..." class="modal-search">
         <div class="modal-actions-top">
-          <button class="btn btn-ghost btn-sm" id="btn-select-all-songs">Select All</button>
-          <button class="btn btn-ghost btn-sm" id="btn-deselect-all-songs">Deselect All</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-select-all-songs">Select All</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-deselect-all-songs">Deselect All</button>
         </div>
-        <div id="add-song-results" class="modal-results">
-          <!-- Results injected here -->
-        </div>
+        <div id="add-song-results" class="modal-results"></div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" id="btn-add-song-cancel">Cancel</button>
-        <button class="btn btn-primary" id="btn-add-song-confirm">Add Selected</button>
+        <button type="button" class="btn btn-ghost" id="btn-add-song-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-add-song-confirm">Add Selected</button>
       </div>
     </div>
   </div>
 
-  <!-- CREATE SETLIST MODAL -->
+  <!-- CREATE / EDIT SETLIST & GIG DETAILS MODAL -->
   <div class="modal-overlay" id="modal-create-setlist">
-    <div class="modal">
+    <div class="modal modal-gig-form">
       <div class="modal-header">
-        <h2>Create New Setlist</h2>
-        <button class="modal-close" id="btn-close-create-setlist">&times;</button>
+        <div>
+          <h2 id="modal-setlist-title">Create New Setlist</h2>
+          <p class="modal-subtitle" id="modal-setlist-subtitle">Schedule gig details, venue, and map link for your band</p>
+        </div>
+        <button type="button" class="modal-close" id="btn-close-create-setlist">&times;</button>
       </div>
-      <div class="modal-body">
-        <div class="form-group">
-          <label>Setlist Name</label>
-          <input type="text" id="input-setlist-name" placeholder="E.g., Sunday Service, Wedding gig..." autocomplete="off">
+      <div class="modal-body gig-form-body">
+        <div class="gig-form-section">
+          <div class="gig-form-section-label">Basics</div>
+          <div class="form-group">
+            <label for="input-setlist-name">Setlist / Event Name</label>
+            <input type="text" id="input-setlist-name" placeholder="E.g., Sunday Service, Vidyut Live..." autocomplete="off">
+          </div>
+        </div>
+
+        <div class="gig-form-section">
+          <div class="gig-form-section-label">Show Schedule</div>
+          <div class="form-row form-row-4">
+            <div class="form-group">
+              <label for="input-setlist-date">Show Date</label>
+              <input type="date" id="input-setlist-date">
+            </div>
+            <div class="form-group">
+              <label for="input-setlist-time">From (optional)</label>
+              <input type="time" id="input-setlist-time">
+            </div>
+            <div class="form-group">
+              <label for="input-setlist-end-time">To (optional)</label>
+              <input type="time" id="input-setlist-end-time">
+            </div>
+            <div class="form-group">
+              <label for="input-setlist-duration">Duration (mins)</label>
+              <input type="number" id="input-setlist-duration" min="5" max="600" step="5" placeholder="auto">
+            </div>
+          </div>
+        </div>
+
+        <div class="gig-form-section">
+          <div class="gig-form-section-label">Soundcheck Schedule</div>
+          <div class="form-row form-row-4">
+            <div class="form-group">
+              <label for="input-setlist-sc-date">Date (optional)</label>
+              <input type="date" id="input-setlist-sc-date">
+            </div>
+            <div class="form-group">
+              <label for="input-setlist-calltime">From (optional)</label>
+              <input type="time" id="input-setlist-calltime">
+            </div>
+            <div class="form-group">
+              <label for="input-setlist-sc-end-time">To (optional)</label>
+              <input type="time" id="input-setlist-sc-end-time">
+            </div>
+            <div class="form-group">
+              <label for="input-setlist-sc-duration">Duration (mins)</label>
+              <input type="number" id="input-setlist-sc-duration" min="5" max="300" step="5" placeholder="auto">
+            </div>
+          </div>
+        </div>
+
+        <div class="gig-form-section">
+          <div class="gig-form-section-label">Venue &amp; Maps</div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="input-setlist-venue">Venue / Stage</label>
+              <input type="text" id="input-setlist-venue" placeholder="E.g., Main Auditorium">
+            </div>
+            <div class="form-group">
+              <label for="input-setlist-location">City / Address</label>
+              <input type="text" id="input-setlist-location" placeholder="E.g., Kochi, Kerala">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="input-setlist-mapurl">Google Maps Link or Address (optional)</label>
+            <div class="maps-input-row">
+              <input type="text" id="input-setlist-mapurl" placeholder="Paste Google Maps link or street address">
+              <button type="button" class="btn btn-secondary btn-sm btn-preview-maps" id="btn-preview-maps" title="Open in Google Maps">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span>Open Maps &#8599;</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="gig-form-section">
+          <div class="gig-form-section-label">Reminders &amp; Push Notifications</div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="input-setlist-notify-mode">Soundcheck Alert Mode</label>
+              <select id="input-setlist-notify-mode">
+                <option value="auto">Auto Push Notification</option>
+                <option value="manual">Manual Only (Notify button)</option>
+                <option value="off">Off</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="input-setlist-notify-lead">Notify Early</label>
+              <select id="input-setlist-notify-lead">
+                <option value="15">15 min before</option>
+                <option value="30" selected>30 min before</option>
+                <option value="60">1 hour before</option>
+                <option value="120">2 hours before</option>
+                <option value="1440">1 day before</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="gig-form-section">
+          <div class="gig-form-section-label">Gig Notes</div>
+          <div class="form-group">
+            <textarea id="input-setlist-notes" rows="2" placeholder="Dress code, sound engineer contact, gear notes..."></textarea>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" id="btn-cancel-create-setlist">Cancel</button>
-        <button class="btn btn-primary" id="btn-confirm-create-setlist">Create Setlist</button>
+        <button type="button" class="btn btn-ghost" id="btn-cancel-create-setlist">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-create-setlist">Create Setlist</button>
       </div>
     </div>
   </div>
 
-  <!-- ADD NOTE MODAL -->
+  <!-- ADD / EDIT NOTE MODAL -->
   <div class="modal-overlay" id="modal-add-note">
     <div class="modal">
       <div class="modal-header">
         <h2>Add Setlist Note</h2>
-        <button class="btn-close" id="btn-close-add-note">&times;</button>
+        <button type="button" class="modal-close" id="btn-close-add-note">&times;</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label for="input-setlist-note">Note Text (e.g. Intermission, 5 min break)</label>
+          <label for="input-setlist-note">Note Text (e.g., Intermission, Tuning break)</label>
           <input type="text" id="input-setlist-note" placeholder="Note text...">
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" id="btn-cancel-add-note">Cancel</button>
-        <button class="btn btn-primary" id="btn-confirm-add-note">Add To Setlist</button>
+        <button type="button" class="btn btn-ghost" id="btn-cancel-add-note">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-add-note">Add Note</button>
       </div>
     </div>
   </div>
 
-  <!-- ADD RAGAM MODAL -->
+  <!-- ADD CUSTOM RAGAM MODAL -->
   <div class="modal-overlay" id="modal-add-ragam">
     <div class="modal">
       <div class="modal-header">
         <h2>Add Custom Ragam</h2>
-        <button class="modal-close" id="btn-close-add-ragam">&times;</button>
+        <button type="button" class="modal-close" id="btn-close-add-ragam">&times;</button>
       </div>
-      <div class="modal-body" style="max-height: 60vh; overflow-y: auto;">
+      <div class="modal-body">
         <div class="form-group">
           <label for="input-ragam-name">Name</label>
           <input type="text" id="input-ragam-name" placeholder="e.g. Abheri">
@@ -405,30 +1092,21 @@
             <select id="select-ragam-tradition">
               <option value="Carnatic">Carnatic</option>
               <option value="Hindustani">Hindustani</option>
+              <option value="Western">Western</option>
             </select>
           </div>
           <div class="form-group">
-            <label for="input-ragam-mela">Mela (optional)</label>
-            <input type="number" id="input-ragam-mela" placeholder="e.g. 22">
+            <label for="input-ragam-mood">Mood (optional)</label>
+            <input type="text" id="input-ragam-mood" placeholder="e.g. Serene">
           </div>
         </div>
         <div class="form-group">
-          <label for="input-ragam-aroh">Aroh (Ascending Notes - space separated)</label>
+          <label for="input-ragam-aroh">Aroh / Ascending (space separated)</label>
           <input type="text" id="input-ragam-aroh" placeholder="e.g. S G2 M1 P N2 S">
         </div>
         <div class="form-group">
-          <label for="input-ragam-avaroh">Avaroh (Descending Notes - space separated)</label>
+          <label for="input-ragam-avaroh">Avaroh / Descending (space separated)</label>
           <input type="text" id="input-ragam-avaroh" placeholder="e.g. S N2 D2 P M1 G2 R2 S">
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="input-ragam-time">Time</label>
-            <input type="text" id="input-ragam-time" placeholder="e.g. Evening">
-          </div>
-          <div class="form-group">
-            <label for="input-ragam-mood">Mood</label>
-            <input type="text" id="input-ragam-mood" placeholder="e.g. Serene">
-          </div>
         </div>
         <div class="form-group">
           <label for="input-ragam-notes">Notes / Description (optional)</label>
@@ -436,232 +1114,21 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" id="btn-cancel-add-ragam">Cancel</button>
-        <button class="btn btn-primary" id="btn-confirm-add-ragam">Save Ragam</button>
+        <button type="button" class="btn btn-ghost" id="btn-cancel-add-ragam">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-add-ragam">Save Ragam</button>
       </div>
     </div>
   </div>
-
-  <!-- EDITOR SCREEN -->
-  <div id="editor-screen" class="screen hidden">
-
-  <!-- HEADER -->
-  <header id="app-header">
-    <div class="header-left">
-      <button class="btn btn-ghost" id="btn-back-home" title="Back to Home">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-      </button>
-      <div class="logo">
-        <img src="logo.png" alt="Logo" width="24" height="24" style="border-radius: 4px; margin-right: 8px;">
-        <span class="logo-text">DotWav<span class="logo-accent">Sheets</span></span>
-      </div>
-    </div>
-    <div class="header-center">
-      <div class="tab-bar" id="tab-bar">
-        <button class="tab active" data-tab="edit" id="tab-edit">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-          <span>Edit</span>
-        </button>
-        <button class="tab" data-tab="preview" id="tab-preview">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          <span>Preview</span>
-        </button>
-      </div>
-    </div>
-    <div class="header-right">
-      <button class="btn btn-ghost btn-save-now" id="btn-save-now" title="Save now">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-        <span>Save</span>
-      </button>
-      <button class="btn btn-ghost" id="btn-new" title="New Sheet">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
-        <span>New</span>
-      </button>
-      <button class="btn btn-ghost" id="btn-toggle-sidebar" title="Toggle Sidebar">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
-      </button>
-    </div>
-  </header>
-
-  <!-- MAIN -->
-  <main id="app-main">
-
-    <!-- EDITOR PANEL -->
-    <section class="editor-panel" id="editor-panel">
-      <div class="editor-toolbar">
-        <div class="toolbar-left">
-          <span class="toolbar-label">Chord Sheet Editor</span>
-          <span class="toolbar-hint">Click lyric to edit &middot; Click above lyric to add chord &middot; Drag &#8942;&#8942; to reorder</span>
-        </div>
-        <div class="toolbar-right">
-          <button class="btn btn-ghost btn-sm" id="btn-import">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            Import Lyrics
-          </button>
-          <button class="btn btn-ghost btn-sm" id="btn-add-line" title="Add lyric line">+ Line</button>
-          <button class="btn btn-ghost btn-sm" id="btn-add-section" title="Add section header">+ Section</button>
-        </div>
-      </div>
-      <div class="editor-scroll" id="editor-scroll">
-        <div class="editor-content" id="editor-content"></div>
-        <div class="chord-popup" id="chord-popup">
-          <input type="text" id="chord-popup-input" autocomplete="off" spellcheck="false" placeholder="e.g. Am7">
-        </div>
-      </div>
-      <!-- Selection action bar -->
-      <div class="selection-bar" id="selection-bar">
-        <span class="sel-count" id="sel-count">0 selected</span>
-        <div class="sel-actions">
-          <button class="btn btn-sm btn-ghost" id="btn-sel-up" title="Move Up">&uarr; Move Up</button>
-          <button class="btn btn-sm btn-ghost" id="btn-sel-down" title="Move Down">&darr; Move Down</button>
-          <button class="btn btn-sm btn-ghost" id="btn-sel-dup" title="Duplicate">&#10697; Duplicate</button>
-          <button class="btn btn-sm btn-ghost btn-danger-ghost" id="btn-sel-del" title="Delete Selected">&times; Delete</button>
-        </div>
-        <button class="btn btn-sm btn-ghost" id="btn-sel-clear">Clear</button>
-      </div>
-    </section>
-
-    <!-- PREVIEW PANEL -->
-    <section class="preview-panel hidden" id="preview-panel">
-      <div class="preview-toolbar">
-        <span class="toolbar-label">Live Preview</span>
-        <span class="toolbar-hint">This is how your chord sheet will look</span>
-      </div>
-      <div class="preview-content" id="preview-content"></div>
-    </section>
-
-    <!-- SIDEBAR -->
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-mobile-header">
-        <h3>Menu</h3>
-        <button class="btn btn-ghost" id="btn-sidebar-close">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-      <div class="sidebar-section">
-        <h3 class="sidebar-heading">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          Song Details
-        </h3>
-        <div class="form-group"><label for="input-title">Title</label><input type="text" id="input-title" placeholder="Song title" autocomplete="off"></div>
-        <div class="form-group"><label for="input-artist">Artist</label><input type="text" id="input-artist" placeholder="Artist / Band" autocomplete="off"></div>
-        <div class="form-row">
-          <div class="form-group"><label for="key-select">Key</label>
-            <select id="key-select"><option value="C">C</option><option value="C#">C&#9839; / D&#9837;</option><option value="D">D</option><option value="D#">D&#9839; / E&#9837;</option><option value="E">E</option><option value="F">F</option><option value="F#">F&#9839; / G&#9837;</option><option value="G">G</option><option value="G#">G&#9839; / A&#9837;</option><option value="A">A</option><option value="A#">A&#9839; / B&#9837;</option><option value="B">B</option></select>
-          </div>
-          <div class="form-group"><label for="key-mode">Mode</label>
-            <select id="key-mode"><option value="major">Major</option><option value="minor">Minor</option></select>
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group"><label for="input-tempo">Tempo</label>
-            <div class="tempo-input-wrap"><input type="number" id="input-tempo" min="20" max="300" value="120" step="1"><span class="tempo-unit">BPM</span></div>
-          </div>
-          <div class="form-group"><label for="input-capo">Capo</label>
-            <select id="input-capo"><option value="0">No Capo</option><option value="1">Capo 1</option><option value="2">Capo 2</option><option value="3">Capo 3</option><option value="4">Capo 4</option><option value="5">Capo 5</option><option value="6">Capo 6</option><option value="7">Capo 7</option><option value="8">Capo 8</option><option value="9">Capo 9</option></select>
-          </div>
-        </div>
-      </div>
-
-      <div class="sidebar-section">
-        <h3 class="sidebar-heading">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-          Transpose
-        </h3>
-        <div class="transpose-controls">
-          <button class="btn btn-transpose" id="btn-transpose-down">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
-            <span>- 1 Semitone</span>
-          </button>
-          <div class="transpose-display"><span class="transpose-label">Transposed</span><span class="transpose-value" id="transpose-value">0</span></div>
-          <button class="btn btn-transpose" id="btn-transpose-up">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-            <span>+ 1 Semitone</span>
-          </button>
-          <button class="btn btn-ghost btn-sm" id="btn-transpose-reset">Reset</button>
-        </div>
-        <div class="form-group" style="margin-top: 16px;">
-          <label class="toggle-switch">
-            <input type="checkbox" id="toggle-sharps">
-            <span class="slider"></span>
-            <span class="toggle-label">Prefer Sharps (no flats)</span>
-          </label>
-        </div>
-      </div>
-
-      <div class="sidebar-section">
-        <h3 class="sidebar-heading">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Export &amp; Share
-        </h3>
-        <button class="btn btn-primary btn-export" id="btn-export-pdf">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          Download PDF
-        </button>
-        <button class="btn btn-ghost btn-share" id="btn-share" style="width:100%;justify-content:center;margin-top:8px;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-          Share Link (cross-device)
-        </button>
-        <p class="export-hint">Share a link that works on any device, or download a professional PDF.</p>
-      </div>
-
-      <div class="sidebar-section sidebar-section-muted">
-        <h3 class="sidebar-heading">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.001M10 8h.001M14 8h.001M18 8h.001M8 12h.001M12 12h.001M16 12h.001M6 16h8"/></svg>
-          Shortcuts
-        </h3>
-        <ul class="shortcut-list">
-          <li><kbd>Ctrl</kbd>+<kbd>&uarr;</kbd> <span>Transpose Up</span></li>
-          <li><kbd>Ctrl</kbd>+<kbd>&darr;</kbd> <span>Transpose Down</span></li>
-          <li><kbd>Ctrl</kbd>+<kbd>P</kbd> <span>Toggle Preview</span></li>
-          <li><kbd>Ctrl</kbd>+<kbd>E</kbd> <span>Export PDF</span></li>
-        </ul>
-      </div>
-    </aside>
-  </main>
-
-  <!-- IMPORT MODAL -->
-  <div class="modal-overlay" id="import-modal">
-    <div class="modal">
-      <div class="modal-header">
-        <h2>Import Lyrics</h2>
-        <button class="modal-close" id="btn-import-close">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p class="modal-desc">Paste your lyrics below. Section headers like <strong>Verse 1</strong>, <strong>Chorus</strong> will be auto-detected. You can also paste text with <code>[Chord]</code> notation.</p>
-        <textarea id="import-textarea" spellcheck="false" placeholder="Paste your lyrics here...
-
-Example:
-Verse 1
-Amazing grace how sweet the sound
-That saved a wretch like me
-I once was lost but now I'm found
-Was blind but now I see
-
-Chorus
-How sweet the sound
-That saved a wretch like me"></textarea>
-      </div>
-      <div class="modal-footer">
-        <label class="modal-checkbox"><input type="checkbox" id="import-replace" checked><span>Replace existing content</span></label>
-        <div class="modal-actions">
-          <button class="btn btn-ghost" id="btn-import-cancel">Cancel</button>
-          <button class="btn btn-primary" id="btn-import-confirm">Import</button>
-        </div>
-      </div>
-    </div>
-  </div>
-  </div> <!-- #editor-screen -->
 
   <!-- NAADAN CHORDS IMPORT MODAL -->
-  <div class="modal-overlay" id="naadan-modal" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal-overlay" id="naadan-modal">
     <div class="modal modal-wide">
       <div class="modal-header">
         <div>
           <h2>Import from Naadan Chords</h2>
           <p class="modal-subtitle">naadanchords.com</p>
         </div>
-        <button class="modal-close" id="btn-naadan-close" onclick="document.getElementById('naadan-modal').classList.remove('open')">&times;</button>
+        <button type="button" class="modal-close" id="btn-naadan-close">&times;</button>
       </div>
       <div class="modal-body naadan-modal-body">
         <input type="text" id="naadan-search" class="modal-search" placeholder="Search songs, artists, albums..." autocomplete="off" spellcheck="false">
@@ -675,26 +1142,175 @@ That saved a wretch like me"></textarea>
     </div>
   </div>
 
-  <!-- GLOBAL FOOTER (shown on home + editor, hidden on performance) -->
+  <!-- GLOBAL FOOTER -->
   <footer id="app-footer">
     <div class="footer-brand">
       <img src="dotwavproject-logo.png" alt="dotwavproject" class="footer-logo-img">
     </div>
-    <span id="save-status" class="footer-save-status hidden">Auto-saved</span>
+    <span id="save-status" class="footer-save-status hidden">Saved</span>
     <a class="footer-naadan" href="https://naadanchords.com" target="_blank" rel="noopener">
       <span class="footer-powered">powered by</span>
-      <img src="https://naadanchords.com/favicon.ico" width="14" height="14" alt="" class="naadan-favicon" onerror="this.replaceWith('&#9835;')">
+      <img src="https://naadanchords.com/favicon.ico" width="13" height="13" alt="" class="naadan-favicon" onerror="this.style.display='none'">
       <span class="footer-naadan-name">Naadan Chords</span>
     </a>
   </footer>
 
+  <!-- BREAK / INTERLUDE / INSTRUMENTAL CUE MODAL -->
+  <div class="modal-overlay" id="cue-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="cue-modal-title">Add Break / Instrumental Cue</h2>
+          <p class="modal-subtitle">Clean stage cue bar (never treated as a chord)</p>
+        </div>
+        <button type="button" class="modal-close" id="btn-cue-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="cue-presets-grid" id="cue-presets-grid">
+          <button type="button" class="cue-preset-btn" data-cue-label="Break" data-cue-note="No Instruments">Break · No Instruments</button>
+          <button type="button" class="cue-preset-btn" data-cue-label="Drum Break" data-cue-note="Drums Only">Drum Break</button>
+          <button type="button" class="cue-preset-btn" data-cue-label="Instrumental" data-cue-note="8 Bars">Instrumental · 8 Bars</button>
+          <button type="button" class="cue-preset-btn" data-cue-label="Interlude" data-cue-note="">Interlude</button>
+          <button type="button" class="cue-preset-btn" data-cue-label="Violin Solo" data-cue-note="">Violin Solo</button>
+          <button type="button" class="cue-preset-btn" data-cue-label="Guitar Solo" data-cue-note="">Guitar Solo</button>
+          <button type="button" class="cue-preset-btn" data-cue-label="Keys Solo" data-cue-note="">Keys Solo</button>
+          <button type="button" class="cue-preset-btn" data-cue-label="Pause" data-cue-note="1 Beat Stop">1 Beat Pause</button>
+          <button type="button" class="cue-preset-btn" data-cue-label="Build Up" data-cue-note="All In">Build Up · All In</button>
+          <button type="button" class="cue-preset-btn" data-cue-label="Fade Out" data-cue-note="">Fade Out</button>
+        </div>
+        <div class="form-row" style="margin-top:14px;">
+          <div class="form-group">
+            <label for="input-cue-label">Cue Label</label>
+            <input type="text" id="input-cue-label" placeholder="e.g. Break, Interlude, Instrumental">
+          </div>
+          <div class="form-group">
+            <label for="input-cue-note">Detail / Bars (optional)</label>
+            <input type="text" id="input-cue-note" placeholder="e.g. No Instruments, 8 Bars">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost btn-danger-ghost hidden" id="btn-cue-delete">Delete Cue</button>
+        <div class="modal-actions" style="margin-left:auto;">
+          <button type="button" class="btn btn-ghost" id="btn-cue-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btn-cue-save">Insert Cue</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHORD DETAIL POP-UP MODAL -->
+  <div class="modal-overlay" id="chord-detail-modal">
+    <div class="modal chord-detail-modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="cdm-title">Chord</h2>
+          <p class="modal-subtitle" id="cdm-subtitle">Major · 1 · 3 · 5</p>
+        </div>
+        <button type="button" class="modal-close" id="btn-cdm-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body cdm-body" id="cdm-body"></div>
+    </div>
+  </div>
+
+  <!-- UNSAVED CHANGES GUARD MODAL -->
+  <div class="modal-overlay" id="unsaved-modal">
+    <div class="modal modal-compact">
+      <div class="modal-header">
+        <div>
+          <h2>Unsaved Changes</h2>
+          <p class="modal-subtitle">You have edits that haven't been saved yet</p>
+        </div>
+        <button type="button" class="modal-close" id="btn-unsaved-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="unsaved-msg">If you leave now, your recent changes to this chord sheet will be lost. Would you like to save before leaving?</p>
+      </div>
+      <div class="modal-footer unsaved-footer">
+        <button type="button" class="btn btn-ghost" id="btn-unsaved-cancel">Cancel</button>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger-soft" id="btn-unsaved-discard">Discard &amp; Leave</button>
+          <button type="button" class="btn btn-primary" id="btn-unsaved-save">Save &amp; Leave</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN AUTH MODAL (DELETE ACCESS LOCK & OWNER APPROVAL) -->
+  <div class="modal-overlay" id="admin-auth-modal">
+    <div class="modal modal-compact modal-admin">
+      <div class="modal-header">
+        <div>
+          <h2>Admin Access</h2>
+          <p class="modal-subtitle">Lock delete actions behind an approved account</p>
+        </div>
+        <button type="button" class="modal-close" id="btn-admin-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="admin-signed-out-view">
+          <button type="button" class="btn btn-secondary btn-google-signin" id="btn-admin-google">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.9 3.3 14.7 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z"/></svg>
+            <span>Continue with Google</span>
+          </button>
+          <div class="auth-divider"><span>or sign in with email</span></div>
+          <form id="admin-email-form" autocomplete="on">
+            <div class="form-group">
+              <label for="admin-email">Email</label>
+              <input type="email" id="admin-email" placeholder="you@domain.com" required autocomplete="email">
+            </div>
+            <div class="form-group">
+              <label for="admin-password">Password</label>
+              <input type="password" id="admin-password" placeholder="Enter your password" required autocomplete="current-password">
+            </div>
+            <div id="admin-auth-error" class="auth-error hidden" role="alert"></div>
+            <button type="submit" class="btn btn-primary" id="btn-admin-email-submit" style="width:100%;justify-content:center;margin-top:8px;">Sign In</button>
+          </form>
+        </div>
+
+        <div id="admin-signed-in-view" class="hidden">
+          <div class="admin-status-card" id="admin-status-card">
+            <div class="admin-status-badge" id="admin-status-badge">Delete access unlocked</div>
+            <p class="admin-user-email" id="admin-user-email"></p>
+            <p class="admin-auth-warning hidden" id="admin-auth-warning">This account does not have delete access yet.</p>
+          </div>
+
+          <!-- Request Access Panel (shown to signed-in non-admins) -->
+          <div id="admin-request-box" class="admin-request-box hidden">
+            <p class="admin-req-desc">Request approval from the owner to unlock delete controls.</p>
+            <button type="button" class="btn btn-primary" id="btn-request-admin-access" style="width:100%;justify-content:center;">Request Admin Access</button>
+            <div id="admin-request-status" class="admin-req-status hidden"></div>
+          </div>
+
+          <!-- Owner Approval Console (shown ONLY to aadityarakesh@gmail.com) -->
+          <div id="admin-owner-panel" class="admin-owner-panel hidden">
+            <div class="aop-section">
+              <div class="aop-heading">Pending Requests</div>
+              <div id="admin-requests-list" class="aop-list"><p class="aop-empty">No pending requests.</p></div>
+            </div>
+            <div class="aop-section">
+              <div class="aop-heading">Approved Admins</div>
+              <div id="admin-approved-list" class="aop-list"></div>
+              <form id="admin-add-form" class="aop-add-row">
+                <input type="email" id="admin-add-email" placeholder="Approve email (e.g. band@gmail.com)" required>
+                <button type="submit" class="btn btn-secondary btn-sm" id="btn-admin-add-email">Approve</button>
+              </form>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-secondary" id="btn-admin-signout" style="width:100%;justify-content:center;margin-top:12px;">Sign Out</button>
+        </div>
+
+        <p class="auth-footnote">Sign in with an authorized account to unlock delete controls.</p>
+      </div>
+    </div>
+  </div>
+
   <div id="sidebar-overlay" class="sidebar-overlay"></div>
   <div class="toast-container" id="toast-container"></div>
-  <script src="app.js?v=20260629a"></script>
-  <script>
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') document.getElementById('naadan-modal').classList.remove('open');
-    });
-  </script>
+
+  <script src="theory-instruments.js?v=20261229o"></script>
+  <script src="importer.js?v=20261229o"></script>
+  <script src="studio-tools.js?v=20261229o"></script>
+  <script src="app.js?v=20261229o"></script>
 </body>
 </html>

@@ -1,0 +1,718 @@
+/* ═══════════════════════════════════════════════════════
+   DotWav Importer — PDF Layout Parser & Smart Chord Text Parser
+   Handles Moises PDFs, chords-above-lyrics, chord-only intros,
+   section headers, repeat bars, and [Chord] bracket notation.
+   ═══════════════════════════════════════════════════════ */
+(function (rootScope) {
+  'use strict';
+
+  const CHORD_TOKEN_RE = /^(?:[A-G][#b♯♭]?(?:maj|min|m|M|dim|aug|sus|add)?(?:2|4|5|6|7|9|11|13)?(?:th)?(?:(?:maj|min|m|dim|aug|sus|add|#|\+|b|-)?(?:2|4|5|6|7|9|11|13))*(?:\/[A-G][#b♯♭]?)?|N\.?C\.?)$/;
+  const REPEAT_TOKEN_RE = /^(?:\(?\[?(?:[x×]\s*(\d+)|(\d+)\s*[x×])\]?\)?)$/i;
+  const BAR_TOKEN_RE = /^(?:\|\|?|:?\|:?|\/|-|–|—|\.\.\.|\.)$/;
+  const SECTION_KW = [
+    'verse', 'chorus', 'pre-chorus', 'prechorus', 'post-chorus', 'postchorus',
+    'bridge', 'intro', 'intro riff', 'outro', 'interlude', 'instrumental',
+    'instrumental solo', 'solo', 'tag', 'ending', 'hook', 'refrain',
+    'break', 'coda', 'riff', 'turnaround', 'vamp', 'ad-lib', 'adlib',
+    'breakdown', 'buildup', 'drop', 'guitar solo', 'keyboard solo', 'violin solo'
+  ];
+
+  const SECTION_RE = new RegExp(
+    `^(?:${SECTION_KW.map(k => k.replace('-', '[-\\s]?')).join('|')})(?:\\s*\\d*[A-Za-z]?)?\\s*:?$`,
+    'i'
+  );
+
+  function isChordToken(t) {
+    if (!t) return false;
+    const clean = t.trim().replace(/^[(]+|[),]+$/g, '');
+    if (!clean) return false;
+    return CHORD_TOKEN_RE.test(clean);
+  }
+
+  function isRepeatToken(t) {
+    return REPEAT_TOKEN_RE.test((t || '').trim());
+  }
+
+  function normalizeRepeat(t) {
+    const m = (t || '').trim().match(REPEAT_TOKEN_RE);
+    if (!m) return '';
+    return '×' + (m[1] || m[2]);
+  }
+
+  function isBarOrRepeatToken(t) {
+    const c = (t || '').trim();
+    return BAR_TOKEN_RE.test(c) || isRepeatToken(c);
+  }
+
+  function isChordLine(text, opts = {}) {
+    const trimmed = (text || '').trim();
+    if (!trimmed) return false;
+    // Strip trailing repeat indicator before checking tokens
+    const tokens = trimmed.split(/\s+/).filter(Boolean);
+    const nonBar = tokens.filter(t => !isBarOrRepeatToken(t));
+    if (nonBar.length === 0) return false;
+    if (!nonBar.every(t => isChordToken(t))) return false;
+    // Single-letter "A" guard to avoid treating prose lines like "A" falsely unless hinted
+    if (nonBar.length === 1 && /^[A]$/.test(nonBar[0]) && !opts.allowSingleLetter) {
+      return false;
+    }
+    return true;
+  }
+
+  function isSectionHeader(text) {
+    const trimmed = (text || '').trim();
+    if (!trimmed || trimmed.length > 48) return false;
+    const bracket = trimmed.match(/^\[([^\]]+)\]$/);
+    const candidate = bracket ? bracket[1].trim() : trimmed;
+    if (SECTION_RE.test(candidate)) return true;
+    // All-caps short label with colon like "INTRO:" or "RIFF 2:"
+    if (/^[A-Z][A-Z0-9\s\-]{1,28}:$/.test(trimmed)) return true;
+    return false;
+  }
+
+  function cleanSectionName(text) {
+    const t = (text || '').trim();
+    const bracket = t.match(/^\[([^\]]+)\]$/);
+    return (bracket ? bracket[1] : t).replace(/:$/, '').trim();
+  }
+
+  function extractRepeatFromLine(text) {
+    const m = (text || '').trim().match(/\s+(\(?\[?(?:[x×]\s*\d+|\d+\s*[x×])\]?\)?)$/i);
+    if (!m) return { body: text, repeat: '' };
+    return {
+      body: text.slice(0, text.lastIndexOf(m[1])).trimEnd(),
+      repeat: normalizeRepeat(m[1])
+    };
+  }
+
+  function leadingSpaces(s) {
+    const m = (s || '').match(/^(\s*)/);
+    return m ? m[1].length : 0;
+  }
+
+  function enforceChordSpacing(chords) {
+    const sorted = [...chords].sort((a, b) => a.pos - b.pos);
+    const out = [];
+    for (const c of sorted) {
+      const name = c.name.trim().replace(/^[(]+|[),]+$/g, '');
+      if (!name) continue;
+      let pos = Math.max(0, Math.round(c.pos));
+      if (out.length > 0) {
+        const prev = out[out.length - 1];
+        const minPos = prev.pos + prev.name.length + 1;
+        if (pos < minPos) pos = minPos;
+      }
+      out.push({ pos, name });
+    }
+    return out;
+  }
+
+  function parseMetaLine(trimmed) {
+    const out = {};
+    // Key / Scale
+    const keyMatch = trimmed.match(/^(?:key|scale)\s*[:=-]\s*([A-G][#b♯♭]?)(?:\s*(major|minor|maj|min|m))?\b/i);
+    if (keyMatch) {
+      out.key = keyMatch[1].charAt(0).toUpperCase() + keyMatch[1].slice(1).replace('♯', '#').replace('♭', 'b');
+      if (keyMatch[2]) {
+        out.keyMode = /m(in)?$/i.test(keyMatch[2]) || keyMatch[2].toLowerCase() === 'minor' ? 'minor' : 'major';
+      } else {
+        out.keyMode = 'major';
+      }
+    }
+    // Tempo / BPM
+    const tempoMatch = trimmed.match(/^(?:tempo|bpm)\s*[:=-]\s*(\d{2,3})(?:\s*bpm)?\b/i) || trimmed.match(/\b(\d{2,3})\s*bpm\b/i);
+    if (tempoMatch) {
+      const t = parseInt(tempoMatch[1], 10);
+      if (t >= 30 && t <= 300) out.tempo = t;
+    }
+    // Capo
+    const capoMatch = trimmed.match(/\bcapo\s*[:=-]?\s*(\d{1,2})(?:st|nd|rd|th)?\b/i);
+    if (capoMatch) {
+      const c = parseInt(capoMatch[1], 10);
+      if (c >= 0 && c <= 12) out.capo = c;
+    }
+    // Only treat the line as pure metadata if it begins with a metadata label
+    if (/^(?:key|scale|tempo|bpm|capo|tuning|artist|composer|singer|album|chords\s+by)\s*[:=-]/i.test(trimmed)) {
+      const artistMatch = trimmed.match(/^(?:artist|composer|singer|by)\s*[:=-]\s*(.+)$/i);
+      if (artistMatch) out.artist = artistMatch[1].trim();
+      return { isMeta: true, meta: out };
+    }
+    return { isMeta: false, meta: {} };
+  }
+
+  function parseBracketLine(text) {
+    const regex = /\[([^\]]+)\]/g;
+    const chords = [];
+    let plain = '';
+    let last = 0;
+    let m;
+    while ((m = regex.exec(text)) !== null) {
+      const before = text.substring(last, m.index);
+      const pos = plain.length + before.length;
+      plain += before;
+      chords.push({ pos, name: m[1].trim() });
+      last = m.index + m[0].length;
+    }
+    plain += text.substring(last);
+    return { text: plain, chords: enforceChordSpacing(chords) };
+  }
+
+  function extractChordsFromLine(line, commonIndent = 0) {
+    const chords = [];
+    const re = /(\S+)/g;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      if (isChordToken(m[1])) {
+        const clean = m[1].replace(/^[(]+|[),]+$/g, '');
+        chords.push({ pos: Math.max(0, m.index - commonIndent), name: clean });
+      }
+    }
+    return enforceChordSpacing(chords);
+  }
+
+  function isWatermarkLine(text) {
+    const t = (text || '').trim().toLowerCase();
+    if (!t) return true;
+    if (t === 'moises' || t === 'moises.ai' || /^created with dotwav/.test(t)) return true;
+    if (/^page\s+\d+(\s*(\/|of)\s*\d+)?$/i.test(t)) return true;
+    if (/^\d+\s*\/\s*\d+$/.test(t)) return true;
+    if (/^https?:\/\/\S+$/i.test(t)) return true;
+    return false;
+  }
+
+  // ═══════════════════════════════════════════════════════
+  // 1. SMART PLAIN-TEXT PARSER
+  // ═══════════════════════════════════════════════════════
+  function parseChordSheetText(rawText) {
+    const rawLines = (rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\t/g, '    ').split('\n');
+    const result = { title: '', artist: '', key: '', keyMode: '', tempo: null, capo: null, lines: [], format: 'plain' };
+    let sawChordAbove = false;
+    let sawBracket = false;
+    let sawChordOnly = false;
+    let headerPhase = true;
+    let i = 0;
+
+    // Optional short title at very top when followed by chord line or metadata
+    while (i < rawLines.length && !rawLines[i].trim()) i++;
+    if (i < rawLines.length) {
+      const first = rawLines[i].trim();
+      const secondIdx = (() => { let j = i + 1; while (j < rawLines.length && !rawLines[j].trim()) j++; return j; })();
+      const second = secondIdx < rawLines.length ? rawLines[secondIdx].trim() : '';
+      if (
+        !isWatermarkLine(first) &&
+        !isSectionHeader(first) &&
+        !isChordLine(first) &&
+        !/\[[^\]]+\]/.test(first) &&
+        !parseMetaLine(first).isMeta &&
+        first.length <= 64 &&
+        (parseMetaLine(second).isMeta || isChordLine(second, { allowSingleLetter: true }) || isSectionHeader(second))
+      ) {
+        // Guard: don't steal an actual lyric line when followed by another plain lyric
+        const looksLikeKeyOrSection = parseMetaLine(second).isMeta || isSectionHeader(second);
+        const thirdIdx = (() => { let j = secondIdx + 1; while (j < rawLines.length && !rawLines[j].trim()) j++; return j; })();
+        const third = thirdIdx < rawLines.length ? rawLines[thirdIdx].trim() : '';
+        if (looksLikeKeyOrSection || (isChordLine(second, { allowSingleLetter: true }) && third && !isChordLine(third))) {
+          // Only promote to title if separated by blank line OR followed by metadata/section OR starts with Title pattern
+          if (secondIdx > i + 1 || looksLikeKeyOrSection || !/[.,!?]$/.test(first)) {
+            result.title = first;
+            i++;
+          }
+        }
+      }
+    }
+
+    while (i < rawLines.length) {
+      const rawLine = rawLines[i];
+      const trimmed = rawLine.trim();
+
+      if (!trimmed) {
+        // Avoid leading/duplicate empty lines
+        if (result.lines.length > 0 && result.lines[result.lines.length - 1].type !== 'empty') {
+          result.lines.push({ type: 'empty', text: '', chords: [] });
+        }
+        i++;
+        continue;
+      }
+
+      if (isWatermarkLine(trimmed)) {
+        i++;
+        continue;
+      }
+
+      if (headerPhase) {
+        const metaInfo = parseMetaLine(trimmed);
+        if (metaInfo.isMeta) {
+          if (metaInfo.meta.key) result.key = metaInfo.meta.key;
+          if (metaInfo.meta.keyMode) result.keyMode = metaInfo.meta.keyMode;
+          if (metaInfo.meta.tempo) result.tempo = metaInfo.meta.tempo;
+          if (metaInfo.meta.capo !== undefined) result.capo = metaInfo.meta.capo;
+          if (metaInfo.meta.artist && !result.artist) result.artist = metaInfo.meta.artist;
+          i++;
+          continue;
+        }
+      }
+
+      headerPhase = false;
+
+      if (isSectionHeader(trimmed)) {
+        result.lines.push({ type: 'section', text: cleanSectionName(trimmed), chords: [] });
+        i++;
+        continue;
+      }
+
+      // Check chords-above-lyrics or standalone chord-only line
+      const nextRaw = rawLines[i + 1];
+      const nextTrim = nextRaw !== undefined ? nextRaw.trim() : '';
+      const hasNextLyric = nextTrim !== '' && !isSectionHeader(nextTrim) && !isChordLine(nextTrim) && !isWatermarkLine(nextTrim) && !/\[[^\]]+\]/.test(nextTrim);
+      const prevWasChord = result.lines.length > 0 && (result.lines[result.lines.length - 1].type === 'chords' || (result.lines[result.lines.length - 1].chords && result.lines[result.lines.length - 1].chords.length > 0));
+      const allowSingle = hasNextLyric || prevWasChord;
+
+      if (isChordLine(rawLine, { allowSingleLetter: allowSingle })) {
+        const { body, repeat } = extractRepeatFromLine(rawLine);
+        if (hasNextLyric && !repeat) {
+          const commonIndent = Math.min(leadingSpaces(body), leadingSpaces(nextRaw));
+          const chords = extractChordsFromLine(body, commonIndent);
+          const lyricText = nextRaw.slice(commonIndent).trimEnd();
+          result.lines.push({ type: 'lyric', text: lyricText, chords });
+          sawChordAbove = true;
+          i += 2;
+          continue;
+        } else {
+          // Standalone chord-only / intro / solo / repeat progression line
+          const commonIndent = leadingSpaces(body);
+          const chords = extractChordsFromLine(body, commonIndent);
+          result.lines.push({ type: 'chords', text: '', chords, repeat: repeat || '', note: '' });
+          sawChordOnly = true;
+          i++;
+          continue;
+        }
+      }
+
+      // Check [Chord] bracket notation
+      if (/\[[^\]]+\]/.test(trimmed)) {
+        const parsed = parseBracketLine(trimmed);
+        // Only treat brackets as chords if at least one bracket token is a valid chord
+        if (parsed.chords.some(c => isChordToken(c.name))) {
+          result.lines.push({ type: 'lyric', text: parsed.text, chords: parsed.chords });
+          sawBracket = true;
+          i++;
+          continue;
+        }
+      }
+
+      result.lines.push({ type: 'lyric', text: rawLine.trimEnd(), chords: [] });
+      i++;
+    }
+
+    // Trim trailing empty lines
+    while (result.lines.length > 0 && result.lines[result.lines.length - 1].type === 'empty') {
+      result.lines.pop();
+    }
+
+    // Auto-label opening chord-only lines (like Moises intros) as INTRO
+    if (result.lines.length > 0 && result.lines[0].type === 'chords') {
+      result.lines.unshift({ type: 'section', text: 'INTRO', chords: [] });
+    }
+
+    if (sawChordAbove) result.format = 'chords-above-lyrics';
+    else if (sawBracket) result.format = 'bracket-chords';
+    else if (sawChordOnly) result.format = 'chord-progression';
+
+    result.stats = computeStats(result.lines);
+    return result;
+  }
+
+  function computeStats(lines) {
+    let chordCount = 0;
+    let sectionCount = 0;
+    let lyricCount = 0;
+    let chordOnlyCount = 0;
+    for (const l of lines) {
+      if (l.type === 'section') sectionCount++;
+      else if (l.type === 'chords') { chordOnlyCount++; chordCount += (l.chords || []).length; }
+      else if (l.type === 'lyric') { lyricCount++; chordCount += (l.chords || []).length; }
+    }
+    return { totalLines: lines.length, lyricCount, chordOnlyCount, sectionCount, chordCount };
+  }
+
+  // ═══════════════════════════════════════════════════════
+  // 2. PDF COORDINATE-BASED LAYOUT PARSER
+  // ═══════════════════════════════════════════════════════
+  function isBoldHint(fontName, stylesMap) {
+    if (!fontName) return false;
+    const fn = String(fontName).toLowerCase();
+    if (/bold|black|heavy|semi|demi|med/.test(fn)) return true;
+    const st = stylesMap && stylesMap[fontName];
+    if (st && st.fontFamily && /mono/i.test(st.fontFamily)) return false;
+    return false;
+  }
+
+  function groupItemsIntoRows(items, pageHeight) {
+    const valid = items
+      .filter(it => it && typeof it.str === 'string' && it.str.trim() !== '')
+      .map(it => ({
+        str: it.str,
+        x: it.x,
+        y: it.y,
+        width: it.width > 0 ? it.width : it.str.length * Math.max(4, (it.height || 11) * 0.55),
+        height: it.height > 0 ? it.height : 11,
+        fontName: it.fontName || '',
+        colorHint: !!it.colorHint
+      }));
+
+    // Sort top-to-bottom (y descending), then left-to-right (x ascending)
+    valid.sort((a, b) => (b.y - a.y) || (a.x - b.x));
+
+    const rows = [];
+    for (const it of valid) {
+      const tol = Math.max(3.2, it.height * 0.45);
+      let placed = null;
+      for (let r = rows.length - 1; r >= 0 && rows.length - r <= 4; r--) {
+        if (Math.abs(rows[r].y - it.y) <= tol) {
+          placed = rows[r];
+          break;
+        }
+      }
+      if (placed) {
+        placed.items.push(it);
+        placed.maxHeight = Math.max(placed.maxHeight, it.height);
+        placed.y = (placed.y * (placed.items.length - 1) + it.y) / placed.items.length;
+      } else {
+        rows.push({ y: it.y, maxHeight: it.height, pageHeight, items: [it] });
+      }
+    }
+
+    rows.sort((a, b) => b.y - a.y);
+    for (const r of rows) {
+      r.items.sort((a, b) => a.x - b.x);
+      // Estimate average character width for this row
+      let totalW = 0;
+      let totalC = 0;
+      for (const it of r.items) {
+        const len = it.str.length;
+        if (len > 0 && it.width > 0) {
+          totalW += it.width;
+          totalC += len;
+        }
+      }
+      r.avgCharW = totalC > 0 ? totalW / totalC : Math.max(4.5, r.maxHeight * 0.55);
+      // Reconstruct display text preserving horizontal spacing
+      let text = '';
+      for (let k = 0; k < r.items.length; k++) {
+        const it = r.items[k];
+        if (k > 0) {
+          const prev = r.items[k - 1];
+          const gap = it.x - (prev.x + prev.width);
+          if (gap > r.avgCharW * 0.35 && !prev.str.endsWith(' ') && !it.str.startsWith(' ')) {
+            text += ' ';
+          }
+        }
+        text += it.str;
+      }
+      r.text = text.trim();
+    }
+    return rows;
+  }
+
+  function buildLyricWithCharX(row) {
+    let text = '';
+    const charX = [];
+    const avgCharW = row.avgCharW || 5.5;
+    for (let k = 0; k < row.items.length; k++) {
+      const it = row.items[k];
+      if (k > 0) {
+        const prev = row.items[k - 1];
+        const gap = it.x - (prev.x + prev.width);
+        if (gap > avgCharW * 0.35 && !prev.str.endsWith(' ') && !it.str.startsWith(' ')) {
+          text += ' ';
+          charX.push(prev.x + prev.width);
+        }
+      }
+      const step = it.str.length > 0 ? it.width / it.str.length : avgCharW;
+      for (let c = 0; c < it.str.length; c++) {
+        text += it.str[c];
+        charX.push(it.x + c * step);
+      }
+    }
+    // Trim leading/trailing spaces while keeping charX aligned
+    while (text.length > 0 && text[0] === ' ') { text = text.slice(1); charX.shift(); }
+    while (text.length > 0 && text[text.length - 1] === ' ') { text = text.slice(0, -1); charX.pop(); }
+    return { text, charX, avgCharW, endX: charX.length ? charX[charX.length - 1] + avgCharW : 0 };
+  }
+
+  function extractChordTokensWithX(row) {
+    const tokens = [];
+    for (const it of row.items) {
+      const str = it.str;
+      const step = str.length > 0 ? it.width / str.length : (row.avgCharW || 5.5);
+      const re = /(\S+)/g;
+      let m;
+      while ((m = re.exec(str)) !== null) {
+        const tok = m[1].replace(/^[(]+|[),]+$/g, '');
+        if (isChordToken(tok)) {
+          tokens.push({ name: tok, x: it.x + m.index * step });
+        }
+      }
+    }
+    tokens.sort((a, b) => a.x - b.x);
+    return tokens;
+  }
+
+  function mapChordXToPos(chordX, lyricInfo) {
+    const { charX, avgCharW, endX } = lyricInfo;
+    if (!charX.length) return 0;
+    if (chordX <= charX[0]) return 0;
+    if (chordX >= endX) {
+      return charX.length + Math.round((chordX - endX) / Math.max(4, avgCharW));
+    }
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < charX.length; i++) {
+      const d = Math.abs(charX[i] - chordX);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  function parsePdfPages(pagesData) {
+    const result = { title: '', artist: '', key: '', keyMode: 'major', tempo: 120, capo: 0, lines: [], format: 'pdf' };
+    let totalChars = 0;
+    const allRows = [];
+
+    pagesData.forEach((page, pIdx) => {
+      const rows = groupItemsIntoRows(page.items || [], page.height || 842);
+      rows.forEach(r => {
+        totalChars += (r.text || '').length;
+        r.pageIndex = pIdx;
+        r.styles = page.styles || {};
+        allRows.push(r);
+      });
+    });
+
+    if (totalChars < 10) {
+      throw new Error('This PDF appears to be scanned or image-only. Please upload a text-based PDF (like Moises or chord sheets exported from an editor), or paste the chords/lyrics manually.');
+    }
+
+    // Filter out watermarks & page chrome
+    const cleanRows = allRows.filter(r => !isWatermarkLine(r.text));
+    if (cleanRows.length === 0) {
+      throw new Error('No readable song content found in this PDF.');
+    }
+
+    // Compute median body font height
+    const heights = cleanRows.map(r => r.maxHeight).sort((a, b) => a - b);
+    const medianH = heights[Math.floor(heights.length / 2)] || 11;
+
+    // Detect title (largest font in top section of page 0)
+    let titleRowIdx = -1;
+    let bestTitleH = medianH * 1.25;
+    for (let i = 0; i < Math.min(8, cleanRows.length); i++) {
+      const r = cleanRows[i];
+      if (r.pageIndex !== 0) break;
+      if (r.maxHeight > bestTitleH && !isChordLine(r.text) && !isSectionHeader(r.text) && !parseMetaLine(r.text).isMeta) {
+        bestTitleH = r.maxHeight;
+        titleRowIdx = i;
+      }
+    }
+    if (titleRowIdx !== -1) {
+      result.title = cleanRows[titleRowIdx].text;
+    }
+
+    // Compute typical row spacing for vertical gap detection
+    const gaps = [];
+    for (let i = 1; i < cleanRows.length; i++) {
+      if (cleanRows[i].pageIndex === cleanRows[i - 1].pageIndex) {
+        const g = cleanRows[i - 1].y - cleanRows[i].y;
+        if (g > 2 && g < 60) gaps.push(g);
+      }
+    }
+    gaps.sort((a, b) => a - b);
+    const medianGap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : medianH * 1.35;
+
+    // Classify rows
+    const rowTypes = cleanRows.map((r, idx) => {
+      if (idx === titleRowIdx) return 'title';
+      const metaInfo = parseMetaLine(r.text);
+      if (idx < 10 && r.pageIndex === 0 && metaInfo.isMeta) return 'meta';
+      if (isSectionHeader(r.text)) return 'section';
+      const hasBold = r.items.some(it => isBoldHint(it.fontName, r.styles));
+      if (isChordLine(r.text, { allowSingleLetter: hasBold })) return 'chord';
+      // Check if an all-bold single-chord line like "A" or "G"
+      if (hasBold && isChordLine(r.text, { allowSingleLetter: true })) return 'chord';
+      return 'lyric';
+    });
+
+    // Second pass: if a single-token lyric row is literally "A" or "G" adjacent to chord/section rows, treat as chord
+    for (let i = 0; i < cleanRows.length; i++) {
+      if (rowTypes[i] === 'lyric' && /^[A-G]$/.test(cleanRows[i].text.trim())) {
+        const prevT = i > 0 ? rowTypes[i - 1] : '';
+        const nextT = i + 1 < cleanRows.length ? rowTypes[i + 1] : '';
+        if (prevT === 'chord' || prevT === 'section' || nextT === 'chord' || nextT === 'lyric') {
+          rowTypes[i] = 'chord';
+        }
+      }
+    }
+
+    // Consume metadata rows + build song lines
+    const firstChordX = cleanRows.find((r, idx) => rowTypes[idx] === 'chord')?.items[0]?.x || 40;
+    const minContentX = Math.min(...cleanRows.filter((r, idx) => rowTypes[idx] === 'chord' || rowTypes[idx] === 'lyric').map(r => r.items[0]?.x || 40), firstChordX);
+
+    let i = 0;
+    while (i < cleanRows.length) {
+      const r = cleanRows[i];
+      const t = rowTypes[i];
+
+      if (t === 'title') {
+        i++;
+        continue;
+      }
+      if (t === 'meta') {
+        const { meta } = parseMetaLine(r.text);
+        if (meta.key) result.key = meta.key;
+        if (meta.keyMode) result.keyMode = meta.keyMode;
+        if (meta.tempo) result.tempo = meta.tempo;
+        if (meta.capo !== undefined) result.capo = meta.capo;
+        if (meta.artist && !result.artist) result.artist = meta.artist;
+        i++;
+        continue;
+      }
+      if (t === 'section') {
+        if (result.lines.length > 0 && result.lines[result.lines.length - 1].type !== 'empty') {
+          result.lines.push({ type: 'empty', text: '', chords: [] });
+        }
+        result.lines.push({ type: 'section', text: cleanSectionName(r.text), chords: [] });
+        i++;
+        continue;
+      }
+      if (t === 'chord') {
+        const next = cleanRows[i + 1];
+        const nextType = rowTypes[i + 1];
+        const samePage = next && next.pageIndex === r.pageIndex;
+        const vGap = samePage ? (r.y - next.y) : Infinity;
+        const pairsWithLyric = next && nextType === 'lyric' && samePage && vGap <= medianGap * 1.9;
+
+        const chordTokens = extractChordTokensWithX(r);
+        const { repeat } = extractRepeatFromLine(r.text);
+
+        if (pairsWithLyric && !repeat) {
+          const lyricInfo = buildLyricWithCharX(next);
+          const rawChords = chordTokens.map(ct => ({
+            name: ct.name,
+            pos: mapChordXToPos(ct.x, lyricInfo)
+          }));
+          const chords = enforceChordSpacing(rawChords);
+          result.lines.push({ type: 'lyric', text: lyricInfo.text, chords });
+          i += 2;
+          continue;
+        } else {
+          // Standalone chord-only line (intro / solo / progression)
+          const avgW = Math.max(4.8, r.avgCharW || 6);
+          const rawChords = chordTokens.map(ct => ({
+            name: ct.name,
+            pos: Math.max(0, Math.round((ct.x - minContentX) / avgW))
+          }));
+          const chords = enforceChordSpacing(rawChords);
+          result.lines.push({ type: 'chords', text: '', chords, repeat: repeat || '', note: '' });
+          i++;
+          continue;
+        }
+      }
+
+      // Plain lyric line
+      result.lines.push({ type: 'lyric', text: r.text, chords: [] });
+      i++;
+    }
+
+    // Trim leading/trailing empties
+    while (result.lines.length > 0 && result.lines[0].type === 'empty') result.lines.shift();
+    while (result.lines.length > 0 && result.lines[result.lines.length - 1].type === 'empty') result.lines.pop();
+
+    // Auto-label opening chord-only lines (like Moises intros) as INTRO
+    if (result.lines.length > 0 && result.lines[0].type === 'chords') {
+      result.lines.unshift({ type: 'section', text: 'INTRO', chords: [] });
+    }
+
+    // Infer key from first chord if PDF didn't state it
+    if (!result.key) {
+      for (const l of result.lines) {
+        if (l.chords && l.chords.length > 0) {
+          const first = l.chords[0].name;
+          const km = first.match(/^([A-G][#b]?)(m)?/);
+          if (km) {
+            result.key = km[1];
+            result.keyMode = km[2] ? 'minor' : 'major';
+            break;
+          }
+        }
+      }
+      if (!result.key) result.key = 'C';
+    }
+
+    result.stats = computeStats(result.lines);
+    return result;
+  }
+
+  async function parsePdfFile(file) {
+    if (typeof rootScope.pdfjsLib === 'undefined') {
+      throw new Error('PDF parser library (PDF.js) is still loading. Please check your internet connection and try again.');
+    }
+    const pdfjs = rootScope.pdfjsLib;
+    if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+      pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+    const pagesData = [];
+
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const viewport = page.getViewport({ scale: 1 });
+      const tc = await page.getTextContent({ includeMarkedContent: false });
+      const items = tc.items.map(it => {
+        const tr = it.transform || [1, 0, 0, 1, 0, 0];
+        const height = Math.hypot(tr[2], tr[3]) || Math.hypot(tr[0], tr[1]) || it.height || 11;
+        return {
+          str: it.str,
+          x: tr[4],
+          y: tr[5],
+          width: it.width,
+          height,
+          fontName: it.fontName || ''
+        };
+      });
+      pagesData.push({ width: viewport.width, height: viewport.height, items, styles: tc.styles || {} });
+    }
+
+    const parsed = parsePdfPages(pagesData);
+    if (!parsed.title && file && file.name) {
+      parsed.title = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    return parsed;
+  }
+
+  const api = {
+    isChordToken,
+    isRepeatToken,
+    normalizeRepeat,
+    isBarOrRepeatToken,
+    isChordLine,
+    isSectionHeader,
+    cleanSectionName,
+    enforceChordSpacing,
+    parseBracketLine,
+    parseChordSheetText,
+    parsePdfPages,
+    parsePdfFile,
+    computeStats
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  if (rootScope) {
+    rootScope.DotWavImporter = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
