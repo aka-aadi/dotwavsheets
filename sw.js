@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dotwav-sheets-v29';
+const CACHE_NAME = 'dotwav-sheets-v30';
 const ASSETS = [
   './',
   './styles.css',

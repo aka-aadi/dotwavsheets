@@ -4108,3 +4108,51 @@ body:not(.admin-unlocked) #btn-delete-setlist {
 .metro-custom-details[open] > summary::before { content: "\2212  "; }
 .metro-custom-details .metro-custom-row { margin-top: 10px; }
 .metro-subdiv-hint { margin: 2px 0 8px; color: var(--text-secondary); }
+
+/* ═══════════════════════════════════════════════════════
+   NO HORIZONTAL SCROLLING ANYWHERE + PERFORMANCE FOOTER ALWAYS VISIBLE
+   ═══════════════════════════════════════════════════════ */
+html, body { overflow-x: hidden; }
+.home-content, .home-inner, .setlist-main, .perf-main, .instrument-hub { overflow-x: hidden; }
+
+/* Footer (prev / next song) must stay on screen: scrolling happens inside .perf-main only */
+#performance-screen { min-height: 0; }
+.perf-main { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.perf-footer { flex: 0 0 auto; }
+
+/* Tab bars, pills and strips wrap instead of scrolling sideways */
+.hub-subtabs { flex-wrap: wrap; overflow-x: hidden; width: auto; max-width: 100%; }
+.filter-pills-container { flex-wrap: wrap; overflow-x: hidden; }
+.chords-strip-scroll { flex-wrap: wrap; overflow-x: hidden; }
+.perf-controls { flex-wrap: wrap !important; overflow-x: hidden !important; }
+
+/* Instruments scale to the available width */
+.vp-keyboard-scroll, .vg-neck-scroll, .fretboard-wrap, .piano-scale-wrap,
+.piano-diagram-wrap, .cdm-diagram-box { overflow-x: hidden; }
+.vp-keyboard { min-width: 0; }
+.vg-neck, .vg-fret-nums { min-width: 0; grid-template-columns: 34px repeat(12, minmax(0, 1fr)); }
+.fretboard-wrap svg, .piano-scale-wrap svg, .piano-svg, .piano-svg.compact { max-width: 100%; height: auto; }
+
+@media (max-width: 768px) {
+  .vp-keyboard-scroll { padding: 8px; }
+  .vp-keyboard { height: 150px; }
+  .vp-key-white { padding-bottom: 6px; border-radius: 0 0 4px 4px; }
+  .vp-key-note { font-size: 0.5rem; }
+  .vp-key-bind, .vp-key-black .vp-key-note { display: none; }
+  .vp-key-white.in-scale::after { bottom: 24px; width: 5px; height: 5px; }
+  .vg-neck-scroll { padding: 8px; }
+  .vg-fret-cell { height: 28px; }
+  .vg-fret-dot { width: 17px; height: 17px; font-size: 0.5rem; }
+  .vg-fret-nums { font-size: 0.55rem; }
+  .fretboard-wrap, .piano-scale-wrap { padding: 8px; }
+  .hub-subtab { padding: 6px 10px; font-size: 0.76rem; }
+  .hub-subtabs { border-radius: 16px; gap: 4px; }
+  .performance-header { gap: 6px; }
+  .perf-controls { gap: 5px; justify-content: flex-start; }
+  .perf-control-group { padding: 1px; }
+  .perf-speed-label { display: none; }
+  .perf-speed-slider { width: 52px; }
+  .perf-val-wrap { min-width: 34px; }
+  .raw-editor-textarea, textarea { white-space: pre-wrap; overflow-x: hidden; }
+  .pdf-lines-preview { overflow-x: hidden; white-space: pre-wrap; word-break: break-word; }
+}
