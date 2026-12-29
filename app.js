@@ -113,7 +113,8 @@
   let isDirty = false;
   let rawTextDirty = false;
   let pendingLeaveAction = null;
-  let restoredDirty = false; // the draft in localStorage had unsaved edits when the page closed
+  let pendingEditTab = null; // editing view asked for before the admin sign-in had loaded
+  let restoredDirty = false;// the draft in localStorage had unsaved edits when the page closed
 
   // Admin auth state
   let currentUser = null;
@@ -965,12 +966,18 @@
     const lineIdx = parseInt(badge.dataset.line, 10);
     const ci = parseInt(badge.dataset.ci, 10);
     const startPos = song.lines[lineIdx].chords[ci].pos || 0;
-    slideState = { lineIdx, ci, startX: e.clientX, startPos, moved: false, badge };
-    badge.setPointerCapture?.(e.pointerId);
+    // A finger never drags a chord (that is how scrolling moved them); the popup arrows move it instead
+    const touch = e.pointerType === 'touch';
+    slideState = { lineIdx, ci, startX: e.clientX, startY: e.clientY, startPos, moved: false, badge, touch, scrolled: false };
+    if (!touch) badge.setPointerCapture?.(e.pointerId);
   }
   function onChordPointerMove(e) {
     if (!slideState) return;
     const dx = e.clientX - slideState.startX;
+    if (slideState.touch) {
+      if (Math.abs(dx) > 8 || Math.abs(e.clientY - slideState.startY) > 8) slideState.scrolled = true;
+      return;
+    }
     if (Math.abs(dx) > 4) {
       slideState.moved = true;
       slideState.badge.classList.add('sliding');
@@ -983,7 +990,9 @@
     if (!slideState) return;
     const { lineIdx, ci, moved, newPos, badge } = slideState;
     badge.classList.remove('sliding');
+    const scrolled = slideState.scrolled;
     slideState = null;
+    if (scrolled) return;
     if (moved && newPos !== undefined) {
       pushUndo();
       song.lines[lineIdx].chords[ci].pos = newPos;
@@ -1757,6 +1766,7 @@
   // UNIFIED IMPORT MODAL (PDF UPLOAD + SMART TEXT PASTE)
   // ═══════════════════════════════════════════════════════
   function openImportModal(mode = 'editor', initialTab = 'pdf') {
+    if (!requireAdmin('add or edit songs')) return;
     importMode = mode;
     pendingPdfParsed = null;
     if (el.pdfPreviewBox) el.pdfPreviewBox.classList.add('hidden');
@@ -1945,6 +1955,9 @@
       }
     }
     if (tabId === 'split' && window.innerWidth < 1024) tabId = 'edit';
+    // Everyone can read a sheet; only admins get the editing views
+    pendingEditTab = null;
+    if (tabId !== 'preview' && !isAdminUser()) { pendingEditTab = tabId; tabId = 'preview'; }
     activeTab = tabId;
     const isSplit = tabId === 'split';
     el.appMain?.classList.toggle('split-mode', isSplit);
@@ -2059,7 +2072,7 @@
       return;
     }
     const songId = id || currentSongId;
-    const tab = boot ? activeTab : 'edit';
+    const tab = boot ? activeTab : null;
     showScreen('editor', false);
     const token = routeToken;
     let data = allSongs.find(s => s.id === songId);
@@ -2074,7 +2087,7 @@
       return;
     }
     await loadSong(songId, data, false);
-    if (tab !== 'edit') switchTab(tab);
+    if (tab && tab !== activeTab) switchTab(tab);
     commitRoute(true);
   }
 
@@ -2155,6 +2168,7 @@
   }
 
   function newSheet() {
+    if (!requireAdmin('add songs')) return;
     currentSongId = null;
     song = { title: '', artist: '', key: 'C', keyMode: 'major', tempo: 120, capo: 0, transposeAmount: 0, preferSharps: false, lines: [] };
     undoStack = []; redoStack = []; updateUndoButtons();
@@ -2208,7 +2222,7 @@
   }
 
   function guardUnsavedExit(proceedFn) {
-    if (currentScreen === 'editor' && (isDirty || rawTextDirty)) {
+    if (currentScreen === 'editor' && isAdminUser() && (isDirty || rawTextDirty)) {
       pendingLeaveAction = proceedFn;
       el.unsavedModal?.classList.add('open');
       return;
@@ -2553,6 +2567,10 @@
     const owner = isOwnerUser();
     const unlocked = isAdminUser();
     document.body.classList.toggle('admin-unlocked', unlocked);
+    if (currentScreen === 'editor') {
+      if (unlocked && pendingEditTab) switchTab(pendingEditTab);
+      else if (!unlocked && activeTab !== 'preview') switchTab('preview');
+    }
 
     [el.btnAdminAuth, el.btnAdminAuthMobile].forEach(btn => {
       if (!btn) return;
@@ -2561,7 +2579,7 @@
       btn.querySelector('.admin-icon-unlocked')?.classList.toggle('hidden', !unlocked);
       btn.title = unlocked
         ? `Admin unlocked (${currentUser?.email || 'signed in'}) — click to manage`
-        : 'Delete actions locked — click to sign in';
+        : 'Editing locked — click to sign in';
     });
     if (el.btnAdminAuthLabel) {
       if (owner && pendingAdminRequests.length > 0) {
@@ -2672,7 +2690,7 @@
   }
 
   async function syncToCloud() {
-    if (!db || !hasContent()) return false;
+    if (!db || !hasContent() || !isAdminUser()) return false;
     if (el.saveStatus && !isDirty && !rawTextDirty) el.saveStatus.textContent = 'Syncing...';
     try {
       const payload = { ...song, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
@@ -3319,7 +3337,8 @@
     selectedLines.clear();
     syncMetaInputs();
     updateTransposeDisplay();
-    switchTab('edit');
+    // Phones open a sheet for reading, so scrolling can't change it; admins tap the pencil to edit
+    switchTab(window.innerWidth <= 768 ? 'preview' : 'edit');
     setCleanSnapshot('Saved to Cloud');
     showScreen('editor', pushState);
   }
@@ -4078,6 +4097,7 @@
   // NAADAN CHORDS IMPORT
   // ═══════════════════════════════════════════════════════
   function openNaadanModal() {
+    if (!requireAdmin('add songs')) return;
     el.naadanModal.classList.add('open');
     el.naadanSearch.value = '';
     el.naadanResults.innerHTML = `<div class="naadan-placeholder"><span>Search for a song to import</span></div>`;
@@ -4552,6 +4572,9 @@
     el.editorContent.addEventListener('pointerdown', onChordPointerDown);
     window.addEventListener('pointermove', onChordPointerMove);
     window.addEventListener('pointerup', onChordPointerUp);
+    window.addEventListener('pointercancel', () => { slideState?.badge.classList.remove('sliding'); slideState = null; });
+    // Long-press must not pick up and reorder lines on touch screens (use the Up / Down bar)
+    el.editorContent.addEventListener('touchstart', e => e.target.closest('.editor-line')?.removeAttribute('draggable'), { passive: true });
     el.editorContent.addEventListener('dragstart', onDragStart);
     el.editorContent.addEventListener('dragover', onDragOver);
     el.editorContent.addEventListener('drop', onDrop);
@@ -4670,7 +4693,7 @@
 
     // Browser tab close & back button guard
     window.addEventListener('beforeunload', e => {
-      if (currentScreen === 'editor' && (isDirty || rawTextDirty)) {
+      if (currentScreen === 'editor' && isAdminUser() && (isDirty || rawTextDirty)) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -4678,7 +4701,7 @@
     window.addEventListener('popstate', () => {
       const skipGuard = skipLeaveGuard;
       skipLeaveGuard = false;
-      if (!skipGuard && currentScreen === 'editor' && (isDirty || rawTextDirty)) {
+      if (!skipGuard && currentScreen === 'editor' && isAdminUser() && (isDirty || rawTextDirty)) {
         const target = window.location.hash;
         history.pushState({ from: target }, '', window.location.pathname + window.location.search + buildRoute());
         guardUnsavedExit(() => navBack(target));
@@ -4979,27 +5002,34 @@
       toast(`Added "${name}"`, 'success');
     });
 
-    // Pull-to-refresh (FIXED: uses REFRESH_PULL_PX!)
-    let touchStartY = 0;
-    let touchAtTop = false;
-    const REFRESH_PULL_PX = 60;
-    el.homeScreen?.addEventListener('touchstart', e => {
-      touchStartY = e.touches?.[0]?.clientY || 0;
-      touchAtTop = el.homeMain && el.homeMain.scrollTop <= 0 && touchStartY < 90;
-    }, { passive: true });
-    el.homeScreen?.addEventListener('touchmove', e => {
-      if (!touchAtTop) return;
-      const dy = (e.touches?.[0]?.clientY || 0) - touchStartY;
-      if (dy > REFRESH_PULL_PX) el.ptrIndicator?.classList.add('active');
-    }, { passive: true });
-    el.homeScreen?.addEventListener('touchend', () => {
-      if (el.ptrIndicator?.classList.contains('active')) {
-        el.ptrIndicator.classList.remove('active');
+    // Swipe down to refresh, on the home tabs and setlist pages (never mid-performance or mid-edit).
+    // The page itself can't scroll, so the browser's own pull-to-refresh never fires.
+    const REFRESH_PULL_PX = 90;
+    let pull = null;
+    const endPull = (refresh) => {
+      const ready = el.ptrIndicator?.classList.contains('active');
+      pull = null;
+      el.ptrIndicator?.classList.remove('active');
+      if (ready && refresh) {
         toast('Refreshing…', 'info');
-        setTimeout(() => location.reload(), 300);
+        setTimeout(() => location.reload(), 200);
       }
-      touchAtTop = false;
+    };
+    document.addEventListener('touchstart', e => {
+      pull = null;
+      if (e.touches.length !== 1 || (currentScreen !== 'home' && currentScreen !== 'setlist')) return;
+      if (e.target.closest('.modal-overlay, input, select, textarea, .home-sidebar, .setlist-item-grip')) return;
+      const scroller = currentScreen === 'home' ? el.homeMain : el.setlistSongList.closest('.setlist-main');
+      if (scroller && scroller.scrollTop <= 0) pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, scroller };
     }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      if (!pull) return;
+      const dx = e.touches[0].clientX - pull.x;
+      const dy = e.touches[0].clientY - pull.y;
+      el.ptrIndicator?.classList.toggle('active', dy > REFRESH_PULL_PX && dy > Math.abs(dx) * 2 && pull.scroller.scrollTop <= 0);
+    }, { passive: true });
+    document.addEventListener('touchend', () => endPull(true), { passive: true });
+    document.addEventListener('touchcancel', () => endPull(false), { passive: true });
 
     // Chord detail pop-up close
     safeBind('#btn-cdm-close', 'click', () => document.getElementById('chord-detail-modal')?.classList.remove('open'));

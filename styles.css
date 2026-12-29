@@ -4299,19 +4299,9 @@ html.booting .screen { visibility: hidden; }
 
   /* Songs */
   .studio-bento-grid { gap: 6px; margin-bottom: 6px; }
-  .bento-recent { padding: 10px 12px; gap: 5px; border-radius: 14px; }
-  .bento-recent .bento-recent-title { font-size: 1.05rem; }
-  .bento-recent.is-empty { flex-direction: row; align-items: center; justify-content: space-between; }
-  .bento-recent.is-empty .bento-recent-top > :last-child,
-  .bento-recent.is-empty .bento-recent-sub,
-  .bento-recent.is-empty .bento-eyebrow,
-  .bento-recent.is-empty .bento-recent-glow,
-  .bento-recent.is-empty > svg { display: none; }
-  .bento-recent.is-empty .bento-recent-foot { margin: 0; padding: 0; }
-  .bento-recent .btn-primary.is-play { flex-basis: 40px; width: 40px; height: 40px; }
   .bento-quick { padding: 0; border: none; background: none; box-shadow: none; }
   .bento-quick > .bento-eyebrow, .bento-quick > svg { display: none; }
-  .bento-quick-grid { gap: 6px; }
+  .bento-quick-grid { gap: 6px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .bento-action-tile { padding: 5px 2px; gap: 2px; border-radius: 12px; }
   .bento-action-tile > svg, .bento-action-tile > img { width: 16px; height: 16px; padding: 6px; border-radius: 9px; }
   .bento-tile-text strong { font-size: 0.68rem; }
@@ -4327,21 +4317,21 @@ html.booting .screen { visibility: hidden; }
   /* Setlist cards */
   .setlists-grid { gap: 8px; }
   .setlist-create-card { display: none !important; }
-  .setlist-card-new.setlist-card-lg { padding: 9px 12px; gap: 6px; border-radius: 14px; }
-  .setlist-card-lg .setlist-card-title { font-size: 1rem; }
+  .setlist-card-new.setlist-card-lg { padding: 15px 16px; gap: 11px; border-radius: 18px; }
+  .setlist-card-lg .setlist-card-title { font-size: 1.18rem; }
   .setlist-card-lg .setlist-card-place-row { margin-top: 0; }
-  .setlist-card-lg .setlist-card-venue { font-size: 0.74rem; margin-top: 1px; }
+  .setlist-card-lg .setlist-card-venue { font-size: 0.82rem; margin-top: 2px; }
   .setlist-card-lg.is-completed .sl-countdown-pill,
   .setlist-card-lg.is-completed .sl-sc-clock-box,
   .setlist-card-lg.is-completed .setlist-progress-bar { display: none; }
   .setlist-card-lg .sl-sc-clock-box { padding: 5px 10px; }
   .setlist-card-lg .setlist-metrics-row { display: flex; flex-wrap: wrap; gap: 14px; padding: 0; border: none; }
   .setlist-card-lg .sl-metric { flex-direction: row; align-items: center; gap: 4px; }
-  .setlist-card-lg .sl-metric strong { font-size: 0.82rem; }
+  .setlist-card-lg .sl-metric strong { font-size: 0.96rem; }
   .setlist-card-lg .sl-metric:not(:first-child) span { display: none; }
-  .setlist-card-lg .sl-metric span { text-transform: none; letter-spacing: 0; font-size: 0.76rem; }
-  .sl-maps-btn { height: 40px; font-size: 0.85rem; }
-  .setlist-card-lg .btn-play-round { flex-basis: 40px; width: 40px; height: 40px; }
+  .setlist-card-lg .sl-metric span { text-transform: none; letter-spacing: 0; font-size: 0.84rem; }
+  .sl-maps-btn { height: 46px; font-size: 0.92rem; }
+  .setlist-card-lg .btn-play-round { flex-basis: 46px; width: 46px; height: 46px; }
 
   /* Guitar, piano, violin */
   .instrument-hub .hub-top-row { gap: 6px; margin-bottom: 6px; }
@@ -4367,14 +4357,6 @@ html.booting .screen { visibility: hidden; }
   .metro-pulse-ring { width: 136px; height: 136px; }
   .metro-bpm-input { width: 110px; font-size: 2.6rem; }
 }
-.mobile-footer { display: none; }
-@media (max-width: 768px) {
-  .mobile-footer {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    margin-top: 14px; padding: 12px 4px 0; border-top: 1px solid var(--border);
-    font-size: 0.72rem;
-  }
-}
 @media (max-width: 340px) {
   .instrument-hub .root-pills-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
@@ -4384,4 +4366,45 @@ html.booting .screen { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .home-nav-item, .home-nav-item span { transition: none !important; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   READ-ONLY UNLESS ADMIN · PHONE SHEET VIEW
+   ═══════════════════════════════════════════════════════ */
+body:not(.admin-unlocked) :is(#btn-home-import-pdf, #card-naadan-import, #bento-act-pdf, #bento-act-new, #bento-act-naadan,
+  #btn-new, #tab-edit, #tab-split, #tab-raw, #tab-bar, #btn-save-now, #btn-undo, #btn-redo, #btn-toggle-sidebar,
+  #sidebar, .meta-quickbar, .btn-open-editor),
+body:not(.admin-unlocked) #home-screen[data-active-tab="songs"] #btn-home-new { display: none !important; }
+
+.ptr-indicator { position: fixed; z-index: 1000; }
+.home-content, .setlist-main { overscroll-behavior-y: contain; }
+
+@media (max-width: 768px) {
+  /* Chord diagrams: a short scrolling shelf, so the song stays on screen underneath */
+  .chords-strip-panel { max-height: 36vh; overflow-y: auto; overscroll-behavior: contain; padding: 6px 10px; }
+  .chords-strip-bar { position: sticky; top: -6px; z-index: 2; background: var(--bg-secondary); padding: 4px 0; margin-bottom: 4px; }
+  .chords-strip-scroll { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .strip-chord-card { min-width: 0; padding: 4px; }
+  .strip-chord-card svg { width: 100%; max-width: 100%; height: auto; }
+
+  /* Sheet header: one slim row, compact fields and tools */
+  #app-header { min-height: 0; padding: 6px 8px; gap: 6px; }
+  #app-header .logo, #app-header .btn-theme-toggle, #btn-new { display: none; }
+  #app-header .btn-icon { width: 34px; height: 34px; }
+  .meta-quickbar { padding: 6px 10px; gap: 6px; }
+  .meta-quickbar .quick-input { height: 32px; font-size: 0.85rem; padding: 0 9px; }
+  .meta-quickbar .quick-title { font-size: 0.88rem; }
+  .meta-quickbar .select-ctrl.compact, .meta-quickbar .quick-bpm-wrap { height: 30px; font-size: 0.78rem; }
+  .editor-toolbar, .preview-toolbar { min-height: 0; padding: 6px 8px; gap: 6px; }
+  .editor-toolbar .toolbar-left, .editor-toolbar .toolbar-right { gap: 4px; flex-wrap: wrap; }
+  .editor-toolbar .toolbar-left .btn, .editor-toolbar .toolbar-right .btn,
+  .preview-toolbar .toolbar-right .btn { height: 30px; padding: 0 9px; font-size: 0.74rem; }
+  .editor-toolbar .insert-indicator-hint, .preview-toolbar .toolbar-left { display: none; }
+  .preview-toolbar .toolbar-right { width: 100%; justify-content: space-between; }
+  .editor-line .chord-badge { touch-action: pan-y; }
+
+  .selection-bar { padding: 6px 8px; gap: 6px; flex-wrap: nowrap; }
+  .selection-bar .sel-actions { display: flex; flex-wrap: nowrap; flex: 1; justify-content: space-around; gap: 0; }
+  .selection-bar .btn { padding: 0 6px; font-size: 0.74rem; white-space: nowrap; }
+  .selection-bar .sel-count { font-size: 0.72rem; white-space: nowrap; }
 }

@@ -2,7 +2,7 @@ rules_version = '2';
 
 // DotWav Sheets — Firestore Security Rules
 // Owner Admin (aadityarakesh@gmail.com) can approve/revoke delete access for other users.
-// Bandmates can still read, create, and edit songs and setlists without logging in.
+// Bandmates can read songs, and read, create and edit setlists, without logging in.
 //
 // To publish:
 // Firebase Console -> Build -> Firestore Database -> Rules -> Paste & Publish.
@@ -27,11 +27,13 @@ service cloud.firestore {
         );
     }
 
-    // Songs & Setlists: open collaboration for read/create/update; delete locked to Owner & approved admins
+    // Songs: anyone can read; only the Owner & approved admins can add, edit or delete
     match /songs/{songId} {
-      allow read, create, update: if true;
-      allow delete: if isApprovedAdmin();
+      allow read: if true;
+      allow create, update, delete: if isApprovedAdmin();
     }
+
+    // Setlists: open collaboration for read/create/update; delete locked to Owner & approved admins
 
     match /setlists/{setlistId} {
       allow read, create, update: if true;
