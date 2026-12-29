@@ -119,7 +119,7 @@
     const gainVal = vol * (
       level >= 3 ? 1.0 :
       level >= 2 ? 0.84 :
-      level >= 1 ? 0.70 : 0.58
+      level >= 1 ? 0.70 : 0.92
     );
 
     const sound = soundId || getSavedMetroSound();
@@ -128,7 +128,7 @@
       const buf = level >= 2 ? (wavBuffers.up || wavBuffers.reg) : (wavBuffers.reg || wavBuffers.up);
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.playbackRate.value = level >= 3 ? 1.05 : (level >= 2 ? 0.90 : (level >= 1 ? 1.0 : 1.48));
+      src.playbackRate.value = level >= 3 ? 1.05 : (level >= 2 ? 0.90 : (level >= 1 ? 1.0 : 1.22));
       const g = ctx.createGain();
       g.gain.setValueAtTime(gainVal, time);
       src.connect(g).connect(ctx.destination);
@@ -542,6 +542,30 @@
     `;
   }
 
+  function subdivHint() {
+    const s = SUBDIVISIONS.find(x => x.id === metroState.subdivision) || SUBDIVISIONS[0];
+    const extra = {
+      quarter: 'Only the main beat clicks.',
+      eighth: 'Main beat + 1 soft click between beats ("1 &").',
+      triplet: 'Main beat + 2 soft clicks ("1 trip let").',
+      sixteenth: 'Main beat + 3 soft clicks ("1 e & a").',
+      swing: 'Long-short swing feel (2:1).'
+    }[s.id];
+    return `${s.name}: ${s.count} click${s.count > 1 ? 's' : ''} per beat. ${extra}`;
+  }
+
+  function previewSubdivision() {
+    const ctx = ensureAudioCtx();
+    if (!ctx) return;
+    loadDefaultWavs();
+    const subs = getSubdivCount();
+    let t = ctx.currentTime + 0.05;
+    for (let i = 0; i < subs; i++) {
+      scheduleClickAt(ctx, t, i === 0 ? 3 : 0.5, metroState.sound, metroState.volume);
+      t += getStepDurationSec(i);
+    }
+  }
+
   function subdivIcon(id) {
     const head = (cx, cy) => `<ellipse cx="${cx}" cy="${cy}" rx="3.6" ry="2.8" transform="rotate(-20 ${cx} ${cy})"/>`;
     const icons = {
@@ -576,16 +600,18 @@
     const meterGrid = metroState.mode === 'western'
       ? `
         <div class="metro-presets-grid">
-          ${WESTERN_METERS.map(m => `<button type="button" class="metro-preset-btn ${metroState.meterId === m.id ? 'active' : ''}" data-meter="${m.id}">${m.id}</button>`).join('')}
+          ${WESTERN_METERS.filter(m => !['2/2', '3/2', '7/16', '9/16', '15/16'].includes(m.id) || metroState.meterId === m.id).map(m => `<button type="button" class="metro-preset-btn ${metroState.meterId === m.id ? 'active' : ''}" data-meter="${m.id}">${m.id}</button>`).join('')}
         </div>
         <div class="metro-explain-box">${escHtml(describeWesternMeter(metroState.beats, metroState.denom, meta.groups))}</div>
+        <details class="metro-custom-details" ${(metroState.meterId === 'custom' || isCustomDenom || ['2/2', '3/2', '7/16', '9/16', '15/16'].includes(metroState.meterId)) ? 'open' : ''}>
+          <summary>Custom meter · any beats, any note value (/2 /4 /8 /16…)</summary>
         <div class="metro-custom-row">
           <div class="metro-mini-field">
             <label for="metro-custom-beats">Beats per bar</label>
             <input type="number" id="metro-custom-beats" min="1" max="32" value="${metroState.beats}">
           </div>
           <div class="metro-mini-field">
-            <label for="metro-custom-denom">Note Value (/2 /4 /8 /16 or custom)</label>
+            <label for="metro-custom-denom">Note value</label>
             <div class="metro-denom-wrap">
               <select id="metro-custom-denom">
                 ${[[2, 'Half'], [4, 'Quarter'], [8, '8th'], [16, '16th'], [32, '32nd']].map(([d, n]) => `<option value="${d}" ${!isCustomDenom && metroState.denom === d ? 'selected' : ''}>/${d} (${n})</option>`).join('')}
@@ -599,6 +625,7 @@
             <input type="text" id="metro-grouping-input" value="${escHtml(metroState.groupingStr)}" placeholder="3+4">
           </div>
         </div>
+        </details>
         ${groupChipsHtml}
       `
       : `
@@ -674,7 +701,8 @@
             ${meterGrid}
 
             <div class="metro-subdiv-section">
-              <span class="metro-subdiv-label">Subdivision (Clicks Per Beat)</span>
+              <span class="metro-subdiv-label">Clicks per beat</span>
+              <p class="metro-field-hint metro-subdiv-hint">${escHtml(subdivHint())}</p>
               <div class="metro-subdiv-cards">
                 ${SUBDIVISIONS.map(s => `
                   <button type="button" class="metro-subdiv-card ${metroState.subdivision === s.id ? 'active' : ''}" data-subdiv="${s.id}">
@@ -776,6 +804,7 @@
       metroState.subdivision = b.dataset.subdiv;
       metroStepIdx = 0;
       mountMetronomeHub(containerEl);
+      if (!metroState.running) previewSubdivision();
     }));
 
     containerEl.querySelector('#metro-sound-select')?.addEventListener('change', e => {

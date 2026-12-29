@@ -4095,3 +4095,16 @@ body:not(.admin-unlocked) #btn-delete-setlist {
   html { font-size: 12.5px; }
   .home-nav-item { font-size: 0.6rem; }
 }
+
+/* Metronome: simpler layout */
+.metro-custom-details {
+  border: 1px dashed var(--border-strong); border-radius: 12px; padding: 8px 12px; margin-top: 4px;
+}
+.metro-custom-details > summary {
+  cursor: pointer; font-size: 0.82rem; font-weight: 700; color: var(--text-secondary); list-style: none;
+}
+.metro-custom-details > summary::-webkit-details-marker { display: none; }
+.metro-custom-details > summary::before { content: "+ "; color: var(--accent-primary); font-weight: 800; }
+.metro-custom-details[open] > summary::before { content: "\2212  "; }
+.metro-custom-details .metro-custom-row { margin-top: 10px; }
+.metro-subdiv-hint { margin: 2px 0 8px; color: var(--text-secondary); }
