@@ -32,7 +32,7 @@
   <link rel="apple-touch-icon" href="logo.png?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css?v=20261229q">
+  <link rel="stylesheet" href="styles.css?v=20261229r">
 </head>
 <body>
   <!-- ══════════════════ HOME PORTAL ══════════════════ -->
@@ -163,8 +163,9 @@
               <div class="studio-bento-grid">
                 <!-- Card 1: Studio Analytics -->
                 <div class="bento-card bento-archive">
+                  <svg class="bento-deco bento-deco-eq" viewBox="0 0 120 80" aria-hidden="true"><g fill="currentColor"><rect x="6" y="40" width="8" height="34" rx="3"/><rect x="22" y="22" width="8" height="52" rx="3"/><rect x="38" y="32" width="8" height="42" rx="3"/><rect x="54" y="10" width="8" height="64" rx="3"/><rect x="70" y="28" width="8" height="46" rx="3"/><rect x="86" y="44" width="8" height="30" rx="3"/><rect x="102" y="30" width="8" height="44" rx="3"/></g></svg>
                   <div class="bento-card-head-row">
-                    <div class="bento-eyebrow">Studio Analytics</div>
+                    <div class="bento-eyebrow"><span class="bento-eyebrow-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="20" x2="6" y2="11"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="18" y1="20" x2="18" y2="14"/></svg></span>Studio Analytics</div>
                     <span class="bento-top-artist" id="bento-top-artist"></span>
                   </div>
                   <div class="bento-stats-row">
@@ -197,8 +198,9 @@
                 <!-- Card 2: Upcoming Show (from Setlist Dates) -->
                 <div class="bento-card bento-recent" id="bento-upcoming-card" title="Click to open this setlist">
                   <div class="bento-recent-glow" aria-hidden="true"></div>
+                  <svg class="bento-deco bento-deco-stage" viewBox="0 0 160 160" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="110" cy="50" r="22"/><circle cx="110" cy="50" r="38"/><circle cx="110" cy="50" r="56"/><circle cx="110" cy="50" r="76"/></g><rect x="104" y="34" width="12" height="22" rx="6" fill="currentColor"/><path d="M98 50a12 12 0 0 0 24 0M110 62v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                   <div class="bento-recent-top">
-                    <span class="bento-eyebrow light">Upcoming Show</span>
+                    <span class="bento-eyebrow light"><span class="bento-eyebrow-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>Upcoming Show</span>
                     <span class="bento-recent-key" id="bento-show-countdown">Unscheduled</span>
                   </div>
                   <div class="bento-recent-info">
@@ -227,23 +229,23 @@
 
                 <!-- Card 3: Quick Studio Actions -->
                 <div class="bento-card bento-quick">
-                  <div class="bento-eyebrow">Quick Studio</div>
+                  <div class="bento-eyebrow"><span class="bento-eyebrow-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>Quick Studio</div>
                   <div class="bento-quick-grid">
                     <button type="button" class="bento-action-tile" id="bento-act-pdf">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 12 15 15"/></svg>
-                      <span>Upload PDF</span>
+                      <span class="bento-tile-text"><strong>Upload PDF</strong><em>Parse chord PDFs</em></span>
                     </button>
                     <button type="button" class="bento-action-tile" id="bento-act-new">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                      <span>New Sheet</span>
+                      <span class="bento-tile-text"><strong>New Sheet</strong><em>Blank chord sheet</em></span>
                     </button>
                     <button type="button" class="bento-action-tile" id="bento-act-naadan">
                       <img src="https://naadanchords.com/favicon.ico" width="16" height="16" alt="" class="naadan-btn-icon" onerror="this.style.display='none'">
-                      <span>Import Naadan Chords</span>
+                      <span class="bento-tile-text"><strong>Naadan Chords</strong><em>Search song archive</em></span>
                     </button>
                     <button type="button" class="bento-action-tile" id="bento-act-setlist">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg>
-                      <span>New Setlist</span>
+                      <span class="bento-tile-text"><strong>New Setlist</strong><em>Plan gig setlist</em></span>
                     </button>
                   </div>
                 </div>
@@ -289,7 +291,7 @@
               <div class="setlists-grid" id="setlist-grid">
                 <div class="setlist-create-card" id="card-create-setlist">
                   <div class="setlist-create-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg>
                   </div>
                   <p class="setlist-create-title">New Setlist</p>
                   <p class="setlist-create-sub">Organize songs for a gig</p>
@@ -1340,9 +1342,9 @@ While my guitar gently weeps"></textarea>
   <div id="sidebar-overlay" class="sidebar-overlay"></div>
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="theory-instruments.js?v=20261229q"></script>
-  <script src="importer.js?v=20261229q"></script>
-  <script src="studio-tools.js?v=20261229q"></script>
-  <script src="app.js?v=20261229q"></script>
+  <script src="theory-instruments.js?v=20261229r"></script>
+  <script src="importer.js?v=20261229r"></script>
+  <script src="studio-tools.js?v=20261229r"></script>
+  <script src="app.js?v=20261229r"></script>
 </body>
 </html>

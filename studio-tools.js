@@ -273,6 +273,8 @@
   // 2. FULL-PAGE WESTERN & INDIAN TALA METRONOME HUB
   // ═══════════════════════════════════════════════════════
   const WESTERN_METERS = [
+    { id: '2/2',  beats: 2,  denom: 2, groupings: ['2'] },
+    { id: '3/2',  beats: 3,  denom: 2, groupings: ['3'] },
     { id: '2/4',  beats: 2,  denom: 4, groupings: ['2'] },
     { id: '3/4',  beats: 3,  denom: 4, groupings: ['3'] },
     { id: '4/4',  beats: 4,  denom: 4, groupings: ['4', '2+2'] },
@@ -283,7 +285,10 @@
     { id: '7/8',  beats: 7,  denom: 8, groupings: ['3+4', '4+3', '2+2+3', '3+2+2'] },
     { id: '9/8',  beats: 9,  denom: 8, groupings: ['3+3+3', '2+2+2+3'] },
     { id: '11/8', beats: 11, denom: 8, groupings: ['3+3+3+2', '4+4+3'] },
-    { id: '12/8', beats: 12, denom: 8, groupings: ['3+3+3+3'] }
+    { id: '12/8', beats: 12, denom: 8, groupings: ['3+3+3+3', '4+4+4'] },
+    { id: '7/16', beats: 7,  denom: 16, groupings: ['3+4', '4+3', '2+2+3'] },
+    { id: '9/16', beats: 9,  denom: 16, groupings: ['3+3+3', '2+2+2+3'] },
+    { id: '15/16', beats: 15, denom: 16, groupings: ['4+4+4+3', '3+3+3+3+3'] }
   ];
 
   const INDIAN_TALAS = [
@@ -314,6 +319,7 @@
     beats: 4,
     denom: 4,
     groupingStr: '4',
+    customDenom: false,
     talaId: 'misra',
     subdivision: 'quarter',
     sound: getSavedMetroSound(),
@@ -325,7 +331,7 @@
   };
 
   function parseGrouping(str, totalBeats) {
-    const nums = String(str || '').split(/[^0-9]+/).map(n => parseInt(n, 10)).filter(n => n > 0 && n <= 16);
+    const nums = String(str || '').split(/[^0-9]+/).map(n => parseInt(n, 10)).filter(n => n > 0 && n <= 32);
     if (!nums.length) return [totalBeats];
     const sum = nums.reduce((a, b) => a + b, 0);
     if (sum === totalBeats) return nums;
@@ -364,11 +370,12 @@
   syncAccentsFromGrouping();
 
   function describeWesternMeter(beats, denom, groups) {
-    const noteWord = denom === 2 ? 'half-note' : (denom === 8 ? 'eighth-note' : (denom === 16 ? '16th-note' : 'quarter-note'));
+    const noteWord = ({ 1: 'whole-note', 2: 'half-note', 4: 'quarter-note', 8: 'eighth-note', 16: '16th-note', 32: '32nd-note' })[denom] || `1/${denom}-note`;
     const countStr = groups.map(g => Array.from({ length: g }, (_, i) => i + 1).join('-')).join('  |  ');
     if (beats === 4 && denom === 4 && groups.length === 1) return `4 quarter-note beats per bar · Common Time (Count: 1-2-3-4)`;
     if (beats === 3 && denom === 4) return `3 quarter-note beats per bar · Waltz Feel (Count: 1-2-3)`;
-    if (beats === 6 && denom === 8) return `6 eighth-note beats · 2 big dotted-quarter pulses (Count: ${countStr})`;
+    if (beats === 6 && denom === 8 && groups.length === 2) return `6 eighth-note beats · 2 big dotted-quarter pulses (Count: ${countStr})`;
+    if (groups.length === 1) return `${beats} ${noteWord} beats per bar · Normal count: ${beats <= 12 ? Array.from({ length: beats }, (_, i) => i + 1).join('–') : `1 → ${beats}`} (accent on beat 1)`;
     return `${beats} ${noteWord} beats per bar · Grouped ${groups.join(' + ')} (Count: ${countStr})`;
   }
 
@@ -531,8 +538,20 @@
         <span class="metro-count-label">${metroState.mode === 'indian' ? 'Tala Count' : 'Count Along'}</span>
         <span class="metro-count-pattern">${escHtml(patternText)}</span>
       </div>
-      <div class="metro-beats-row">${groupsHtml.join('<div class="metro-group-sep" aria-hidden="true"></div>')}</div>
+      <div class="metro-beats-row ${metroState.beats > 10 ? 'is-many-beats' : ''}">${groupsHtml.join('<div class="metro-group-sep" aria-hidden="true"></div>')}</div>
     `;
+  }
+
+  function subdivIcon(id) {
+    const head = (cx, cy) => `<ellipse cx="${cx}" cy="${cy}" rx="3.6" ry="2.8" transform="rotate(-20 ${cx} ${cy})"/>`;
+    const icons = {
+      quarter: `${head(9, 18)}<rect x="11.6" y="4" width="1.8" height="14"/>`,
+      eighth: `${head(6, 18)}${head(16, 16)}<rect x="8.6" y="5" width="1.6" height="13"/><rect x="18.6" y="3" width="1.6" height="13"/><polygon points="8.6,5 20.2,3 20.2,6 8.6,8"/>`,
+      triplet: `${head(5, 19)}${head(12, 19)}${head(19, 19)}<rect x="7.4" y="9" width="1.5" height="10"/><rect x="14.4" y="9" width="1.5" height="10"/><rect x="21.4" y="9" width="1.5" height="10"/><polygon points="7.4,9 22.9,9 22.9,11 7.4,11"/><text x="15" y="6.5" font-size="6" font-weight="800" text-anchor="middle">3</text>`,
+      sixteenth: `${head(6, 19)}${head(16, 17)}<rect x="8.6" y="5" width="1.6" height="14"/><rect x="18.6" y="3" width="1.6" height="14"/><polygon points="8.6,5 20.2,3 20.2,5.4 8.6,7.4"/><polygon points="8.6,9 20.2,7 20.2,9.4 8.6,11.4"/>`,
+      swing: `${head(6, 18)}${head(18, 18)}<rect x="8.6" y="6" width="1.6" height="12"/><rect x="20.6" y="10" width="1.6" height="8"/><polygon points="8.6,6 22.2,10 22.2,12 8.6,8"/>`
+    };
+    return `<svg width="26" height="24" viewBox="0 0 26 24" fill="currentColor" aria-hidden="true">${icons[id] || icons.quarter}</svg>`;
   }
 
   function mountMetronomeHub(containerEl) {
@@ -540,11 +559,19 @@
     metroRootEl = containerEl;
     loadDefaultWavs();
 
+    const stdDenoms = [2, 4, 8, 16, 32];
+    const isCustomDenom = metroState.customDenom || !stdDenoms.includes(metroState.denom);
     const meta = buildBeatMetadata();
     const activeMeter = WESTERN_METERS.find(m => m.id === metroState.meterId);
     const groupPresets = metroState.mode === 'western' && activeMeter ? activeMeter.groupings : [];
     const soundOpts = METRO_SOUNDS.map(s => `<option value="${s.id}" ${metroState.sound === s.id ? 'selected' : ''}>${escHtml(s.label)}</option>`).join('');
     const talaInfo = INDIAN_TALAS.find(t => t.id === metroState.talaId);
+    const normalStr = String(metroState.beats);
+    const chipList = [normalStr, ...((metroState.mode === 'western' && activeMeter) ? activeMeter.groupings : (metroState.mode === 'indian' && talaInfo ? [talaInfo.grouping] : []))]
+      .filter((g, i, a) => a.indexOf(g) === i);
+    const groupChipsHtml = metroState.beats > 1
+      ? `<div class="metro-group-chips">${chipList.map(g => `<button type="button" class="btn-chip ${g === normalStr ? 'metro-normal-chip' : ''} ${metroState.groupingStr === g ? 'active' : ''}" data-group="${g}">${g === normalStr ? `Normal 1\u2013${metroState.beats}` : g}</button>`).join('')}</div><p class="metro-field-hint">Normal counts 1 \u2192 ${metroState.beats} with the accent on beat 1. A grouping like <strong>3+4</strong> restarts the count (1-2-3 | 1-2-3-4) with an accent on each group.</p>`
+      : '';
 
     const meterGrid = metroState.mode === 'western'
       ? `
@@ -554,21 +581,25 @@
         <div class="metro-explain-box">${escHtml(describeWesternMeter(metroState.beats, metroState.denom, meta.groups))}</div>
         <div class="metro-custom-row">
           <div class="metro-mini-field">
-            <label for="metro-custom-beats">Beats</label>
-            <input type="number" id="metro-custom-beats" min="1" max="16" value="${metroState.beats}">
+            <label for="metro-custom-beats">Beats per bar</label>
+            <input type="number" id="metro-custom-beats" min="1" max="32" value="${metroState.beats}">
           </div>
           <div class="metro-mini-field">
-            <label for="metro-custom-denom">Note</label>
-            <select id="metro-custom-denom">
-              ${[2, 4, 8, 16].map(d => `<option value="${d}" ${metroState.denom === d ? 'selected' : ''}>/${d}</option>`).join('')}
-            </select>
+            <label for="metro-custom-denom">Note Value (/2 /4 /8 /16 or custom)</label>
+            <div class="metro-denom-wrap">
+              <select id="metro-custom-denom">
+                ${[[2, 'Half'], [4, 'Quarter'], [8, '8th'], [16, '16th'], [32, '32nd']].map(([d, n]) => `<option value="${d}" ${!isCustomDenom && metroState.denom === d ? 'selected' : ''}>/${d} (${n})</option>`).join('')}
+                <option value="custom" ${isCustomDenom ? 'selected' : ''}>Custom...</option>
+              </select>
+              ${isCustomDenom ? `<input type="number" id="metro-custom-denom-num" min="1" max="64" value="${metroState.denom}" aria-label="Custom note value">` : ''}
+            </div>
           </div>
           <div class="metro-mini-field flex-grow">
-            <label for="metro-grouping-input">Accent Grouping (e.g. 3+4 counts 1-2-3 | 1-2-3-4)</label>
+            <label for="metro-grouping-input">Count Pattern \u00b7 use + to group, e.g. 3+4</label>
             <input type="text" id="metro-grouping-input" value="${escHtml(metroState.groupingStr)}" placeholder="3+4">
           </div>
         </div>
-        ${groupPresets.length > 1 ? `<div class="metro-group-chips">${groupPresets.map(g => `<button type="button" class="btn-chip ${metroState.groupingStr === g ? 'active' : ''}" data-group="${g}">${g}</button>`).join('')}</div>` : ''}
+        ${groupChipsHtml}
       `
       : `
         <div class="metro-tala-grid">
@@ -578,20 +609,20 @@
               <span class="mtc-desc">${escHtml(t.desc)}</span>
             </button>`).join('')}
         </div>
-        ${talaInfo ? `<div class="metro-custom-row"><div class="metro-mini-field flex-grow"><label for="metro-grouping-input">Custom Grouping</label><input type="text" id="metro-grouping-input" value="${escHtml(metroState.groupingStr)}" placeholder="3+4"></div></div>` : ''}
+        ${talaInfo ? `<div class="metro-custom-row"><div class="metro-mini-field flex-grow"><label for="metro-grouping-input">Custom Grouping</label><input type="text" id="metro-grouping-input" value="${escHtml(metroState.groupingStr)}" placeholder="3+4"></div></div>${groupChipsHtml}` : ''}
       `;
 
     containerEl.innerHTML = `
       <div class="metro-shell">
         <div class="hub-top-row">
           <div class="hub-subtabs">
-            <button type="button" class="hub-subtab ${metroState.mode === 'western' ? 'active' : ''}" data-mmode="western">Western Meters</button>
-            <button type="button" class="hub-subtab ${metroState.mode === 'indian' ? 'active' : ''}" data-mmode="indian">Indian Tala / Layam</button>
+            <button type="button" class="hub-subtab ${metroState.mode === 'western' ? 'active' : ''}" data-mmode="western"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Western Meters</button>
+            <button type="button" class="hub-subtab ${metroState.mode === 'indian' ? 'active' : ''}" data-mmode="indian"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="14" rx="7" ry="6"/><path d="M5 14h14M12 8V4"/></svg>Indian Tala / Layam</button>
           </div>
           <div class="metro-sound-wrap">
             <label for="metro-sound-select">Click Sound</label>
             <select id="metro-sound-select" class="select-ctrl compact">${soundOpts}</select>
-            <button type="button" class="btn btn-secondary btn-sm" id="metro-preview-sound">Test</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="metro-preview-sound"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg> Test</button>
           </div>
         </div>
 
@@ -623,7 +654,7 @@
                   ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop</span>`
                   : `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Start</span>`}
               </button>
-              <button type="button" class="btn btn-secondary metro-tap-btn" id="metro-tap-btn">Tap Tempo</button>
+              <button type="button" class="btn btn-secondary metro-tap-btn" id="metro-tap-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 10a2 2 0 0 1 4 0v3a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-4a2 2 0 0 1 3-2l2 2"/></svg> Tap Tempo</button>
             </div>
 
             <div class="metro-vol-row">
@@ -647,6 +678,7 @@
               <div class="metro-subdiv-cards">
                 ${SUBDIVISIONS.map(s => `
                   <button type="button" class="metro-subdiv-card ${metroState.subdivision === s.id ? 'active' : ''}" data-subdiv="${s.id}">
+                    <span class="msc-icon">${subdivIcon(s.id)}</span>
                     <strong>${s.name}</strong>
                     <span>${s.sub}</span>
                   </button>`).join('')}
@@ -693,7 +725,7 @@
     containerEl.querySelectorAll('[data-meter]').forEach(b => b.addEventListener('click', () => {
       const m = WESTERN_METERS.find(x => x.id === b.dataset.meter);
       if (!m) return;
-      metroState.meterId = m.id; metroState.beats = m.beats; metroState.denom = m.denom;
+      metroState.meterId = m.id; metroState.beats = m.beats; metroState.denom = m.denom; metroState.customDenom = false;
       metroState.groupingStr = m.groupings[0]; metroState.markers = {}; metroStepIdx = 0;
       syncAccentsFromGrouping();
       mountMetronomeHub(containerEl);
@@ -715,7 +747,7 @@
     }));
 
     containerEl.querySelector('#metro-custom-beats')?.addEventListener('change', e => {
-      metroState.beats = Math.max(1, Math.min(16, parseInt(e.target.value, 10) || 4));
+      metroState.beats = Math.max(1, Math.min(32, parseInt(e.target.value, 10) || 4));
       metroState.meterId = 'custom'; metroState.groupingStr = String(metroState.beats);
       metroState.markers = {}; metroStepIdx = 0;
       syncAccentsFromGrouping();
@@ -723,7 +755,13 @@
     });
 
     containerEl.querySelector('#metro-custom-denom')?.addEventListener('change', e => {
-      metroState.denom = parseInt(e.target.value, 10) || 4;
+      if (e.target.value === 'custom') metroState.customDenom = true;
+      else { metroState.customDenom = false; metroState.denom = parseInt(e.target.value, 10) || 4; }
+      mountMetronomeHub(containerEl);
+    });
+
+    containerEl.querySelector('#metro-custom-denom-num')?.addEventListener('change', e => {
+      metroState.denom = Math.max(1, Math.min(64, parseInt(e.target.value, 10) || 4));
       mountMetronomeHub(containerEl);
     });
 

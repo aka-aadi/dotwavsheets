@@ -170,6 +170,7 @@
     el.bentoTopArtist = $('#bento-top-artist');
     el.bentoTempoZones = $('#bento-tempo-zones');
     el.bentoAnalyticsSetlist = $('#bento-analytics-setlist');
+    el.bentoSetlistProgress = $('#bento-setlist-progress');
     el.bentoGigsDone = $('#bento-gigs-done');
     el.bentoCompletedBar = $('#bento-completed-bar');
     el.bentoCompletedSummary = $('#bento-completed-summary');
@@ -2868,31 +2869,36 @@
     // Setlist & Completed Gigs Analytics
     if (el.bentoAnalyticsSetlist) {
       const prevVal = el.bentoAnalyticsSetlist.value || '__all__';
-      const opts = ['<option value="__all__">All Setlists</option>']
-        .concat(allSetlists.map(sl => `<option value="${esc(sl.id)}">${esc(sl.title || 'Untitled')}</option>`));
+      const isDoneSl = (s) => {
+        const its = (s.songs || []).filter(it => it && !isSetlistNote(it) && it.id);
+        return its.length > 0 && its.every(it => it.played);
+      };
+      const activeSetlists = allSetlists.filter(s => !isDoneSl(s));
+      el.bentoSetlistProgress?.classList.toggle('hidden', activeSetlists.length === 0);
+      const opts = [`<option value="__all__">Active Setlists (${activeSetlists.length})</option>`]
+        .concat(activeSetlists.map(sl => `<option value="${esc(sl.id)}">${esc(sl.title || 'Untitled')}</option>`));
       el.bentoAnalyticsSetlist.innerHTML = opts.join('');
-      const hasPrev = prevVal === '__all__' || allSetlists.some(sl => sl.id === prevVal);
+      const hasPrev = prevVal === '__all__' || activeSetlists.some(sl => sl.id === prevVal);
       el.bentoAnalyticsSetlist.value = hasPrev ? prevVal : '__all__';
 
       const selectedId = el.bentoAnalyticsSetlist.value;
-      const gigsTotal = allSetlists.length;
-      const gigsDone = allSetlists.filter(sl => {
-        const its = (sl.songs || []).filter(it => it && !isSetlistNote(it) && it.id);
-        return its.length > 0 && its.every(it => it.played);
-      }).length;
-      if (el.bentoGigsDone) el.bentoGigsDone.textContent = `${gigsDone} / ${gigsTotal} gig${gigsTotal !== 1 ? 's' : ''} completed`;
+      if (el.bentoGigsDone) {
+        el.bentoGigsDone.textContent = selectedId === '__all__'
+          ? `${activeSetlists.length} active \u00b7 View all \u2197`
+          : 'Open setlist \u2197';
+      }
 
       let scopePlayed = 0, scopeTotal = 0, stageMins = 0;
       let scopeRangeLabel = '';
       if (selectedId === '__all__') {
-        allSetlists.forEach(sl => {
+        activeSetlists.forEach(sl => {
           const its = (sl.songs || []).filter(it => it && !isSetlistNote(it) && it.id);
           scopeTotal += its.length;
           scopePlayed += its.filter(it => it.played).length;
           stageMins += getSetlistDurationInfo(sl, its.length).mins;
         });
       } else {
-        const sl = allSetlists.find(x => x.id === selectedId);
+        const sl = activeSetlists.find(x => x.id === selectedId);
         const its = (sl?.songs || []).filter(it => it && !isSetlistNote(it) && it.id);
         scopeTotal = its.length;
         scopePlayed = its.filter(it => it.played).length;
@@ -3086,7 +3092,7 @@
 
     el.songGrid.innerHTML = '';
     if (list.length === 0) {
-      el.songGrid.innerHTML = `<div style="padding:36px 20px;text-align:center;color:var(--text-muted);font-size:0.88rem;">${q || keyFilter ? 'No songs match your filter.' : 'No songs yet — import a PDF or create a new chord sheet.'}</div>`;
+      el.songGrid.innerHTML = `<div class="empty-illus"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>${q || keyFilter ? 'No songs match your filter.' : '<strong>No songs yet</strong><br>Import a PDF or create a new chord sheet.'}</span></div>`;
       return;
     }
 
@@ -3262,7 +3268,7 @@
     const createCard = document.createElement('div');
     createCard.className = 'setlist-create-card';
     createCard.innerHTML = `
-      <div class="setlist-create-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+      <div class="setlist-create-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg></div>
       <p class="setlist-create-title">New Setlist</p>
       <p class="setlist-create-sub">Organize songs for a gig</p>`;
     createCard.addEventListener('click', createNewSetlist);
@@ -3543,7 +3549,7 @@
     if (el.btnSetlistSearchClear) el.btnSetlistSearchClear.classList.toggle('hidden', !q);
 
     if (items.length === 0) {
-      el.setlistSongList.innerHTML = '<div style="text-align:center;padding:48px;color:var(--text-muted)">No songs yet. Click <strong>+ Add Song</strong> to build your set.</div>';
+      el.setlistSongList.innerHTML = '<div class="empty-illus"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg><span><strong>No songs yet</strong><br>Click <strong>+ Add Song</strong> to build your set.</span></div>';
       return;
     }
 
@@ -4297,6 +4303,12 @@
     el.songsKeyFilter?.addEventListener('change', () => { renderSongGrid(allSongs); updateBentoOverview(); });
     el.songsSort?.addEventListener('change', () => renderSongGrid(allSongs));
     el.bentoAnalyticsSetlist?.addEventListener('change', updateBentoOverview);
+    el.bentoSetlistProgress?.addEventListener('click', e => {
+      if (e.target.closest('select')) return;
+      e.stopPropagation();
+      const sl = allSetlists.find(x => x.id === el.bentoAnalyticsSetlist?.value);
+      if (sl) loadSetlist(sl.id, sl); else switchHomeTab('setlists');
+    });
 
     // Home action buttons
     safeBind('#btn-home-import-pdf', 'click', () => openImportModal('home', 'pdf'));
