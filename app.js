@@ -3162,6 +3162,7 @@
       if (el.bentoShowAction) {
         el.bentoShowAction.innerHTML = PLAY_SVG;
         el.bentoShowAction.classList.add('is-play');
+        el.bentoUpcomingCard?.classList.remove('is-empty');
         el.bentoShowAction.title = 'Perform';
         el.bentoShowAction.setAttribute('aria-label', `Perform ${sl.title || 'setlist'}`);
         el.bentoShowAction.onclick = (e) => {
@@ -3189,6 +3190,7 @@
       if (el.bentoShowAction) {
         el.bentoShowAction.textContent = 'Schedule Setlist';
         el.bentoShowAction.classList.remove('is-play');
+        el.bentoUpcomingCard?.classList.add('is-empty');
         el.bentoShowAction.removeAttribute('title');
         el.bentoShowAction.removeAttribute('aria-label');
         el.bentoShowAction.onclick = (e) => { e.stopPropagation(); switchHomeTab('setlists'); };
@@ -3439,7 +3441,10 @@
     createCard.addEventListener('click', createNewSetlist);
     el.setlistGrid.appendChild(createCard);
 
-    setlists.filter(sl => !q || (sl.title || '').toLowerCase().includes(q) || (sl.venue || '').toLowerCase().includes(q) || (sl.location || '').toLowerCase().includes(q)).forEach(sl => {
+    // Order: coming gigs (soonest first), then undated sets, then played gigs (latest first)
+    const rank = sl => { const d = getDaysUntilDate(sl.showDate); return d === null ? [1, 0] : d >= 0 ? [0, d] : [2, -d]; };
+    const ordered = [...setlists].sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1]; });
+    ordered.filter(sl => !q || (sl.title || '').toLowerCase().includes(q) || (sl.venue || '').toLowerCase().includes(q) || (sl.location || '').toLowerCase().includes(q)).forEach(sl => {
       const items = (sl.songs || []).filter(it => it && !isSetlistNote(it) && it.id);
       const playedCount = items.filter(it => it.played).length;
       const pct = items.length ? Math.round((playedCount / items.length) * 100) : 0;

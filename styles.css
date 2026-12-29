@@ -4278,6 +4278,106 @@ html.booting .screen { visibility: hidden; }
   .perf-footer .btn-perf-nav { width: 64px; height: 48px; border-radius: 999px; justify-content: center; background: var(--bg-surface); }
   .perf-preview { padding-bottom: calc(110px + var(--safe-b)); }
 }
+/* Compact phone layout: content first, small chrome */
+@media (max-width: 768px) {
+  /* Header: the dock already names the page, so no separate title row */
+  .mobile-brand-header { padding: 5px 12px; min-height: 0; }
+  .mobile-brand-header .brand-wordmark-img { height: 22px; }
+  .mobile-brand-header .btn-icon { height: 32px; width: 32px; }
+  #home-screen .home-topbar { padding: 6px 10px; }
+  #home-screen .home-topbar-heading { display: none; }
+  #home-screen .home-topbar-controls { flex-wrap: nowrap; }
+  #home-screen .home-search-wrap { flex: 1 1 0; }
+  #home-screen .home-search-input { height: 34px; }
+  #home-screen .home-topbar-controls .btn { height: 34px; }
+  #home-screen[data-active-tab="setlists"] #btn-home-new:not(.hidden) { display: inline-flex; }
+  #home-screen[data-active-tab="setlists"] #btn-home-new-label { display: none; }
+  #home-screen[data-active-tab="guitar"] .home-topbar,
+  #home-screen[data-active-tab="piano"] .home-topbar,
+  #home-screen[data-active-tab="metronome"] .home-topbar { display: none; }
+  .home-content { padding-top: 8px; }
+
+  /* Songs */
+  .studio-bento-grid { gap: 6px; margin-bottom: 6px; }
+  .bento-recent { padding: 10px 12px; gap: 5px; border-radius: 14px; }
+  .bento-recent .bento-recent-title { font-size: 1.05rem; }
+  .bento-recent.is-empty { flex-direction: row; align-items: center; justify-content: space-between; }
+  .bento-recent.is-empty .bento-recent-top > :last-child,
+  .bento-recent.is-empty .bento-recent-sub,
+  .bento-recent.is-empty .bento-eyebrow,
+  .bento-recent.is-empty .bento-recent-glow,
+  .bento-recent.is-empty > svg { display: none; }
+  .bento-recent.is-empty .bento-recent-foot { margin: 0; padding: 0; }
+  .bento-recent .btn-primary.is-play { flex-basis: 40px; width: 40px; height: 40px; }
+  .bento-quick { padding: 0; border: none; background: none; box-shadow: none; }
+  .bento-quick > .bento-eyebrow, .bento-quick > svg { display: none; }
+  .bento-quick-grid { gap: 6px; }
+  .bento-action-tile { padding: 5px 2px; gap: 2px; border-radius: 12px; }
+  .bento-action-tile > svg, .bento-action-tile > img { width: 16px; height: 16px; padding: 6px; border-radius: 9px; }
+  .bento-tile-text strong { font-size: 0.68rem; }
+  .songs-filter-bar { margin-bottom: 6px; flex-wrap: nowrap; }
+  .songs-filter-left { display: flex; flex: 1; flex-wrap: nowrap; gap: 6px; min-width: 0; }
+  .songs-filter-left select { min-width: 0; }
+  .songs-showing-count { display: none; }
+  .songs-filter-bar .select-ctrl { height: 30px; font-size: 0.78rem; padding-top: 0; padding-bottom: 0; }
+  .songs-table-header, .song-row-item .song-row-key, .song-row-item .songs-col-num { display: none; }
+  .song-row-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+  .song-row-item .song-row-info { flex: 1; min-width: 0; }
+
+  /* Setlist cards */
+  .setlists-grid { gap: 8px; }
+  .setlist-create-card { display: none !important; }
+  .setlist-card-new.setlist-card-lg { padding: 9px 12px; gap: 6px; border-radius: 14px; }
+  .setlist-card-lg .setlist-card-title { font-size: 1rem; }
+  .setlist-card-lg .setlist-card-place-row { margin-top: 0; }
+  .setlist-card-lg .setlist-card-venue { font-size: 0.74rem; margin-top: 1px; }
+  .setlist-card-lg.is-completed .sl-countdown-pill,
+  .setlist-card-lg.is-completed .sl-sc-clock-box,
+  .setlist-card-lg.is-completed .setlist-progress-bar { display: none; }
+  .setlist-card-lg .sl-sc-clock-box { padding: 5px 10px; }
+  .setlist-card-lg .setlist-metrics-row { display: flex; flex-wrap: wrap; gap: 14px; padding: 0; border: none; }
+  .setlist-card-lg .sl-metric { flex-direction: row; align-items: center; gap: 4px; }
+  .setlist-card-lg .sl-metric strong { font-size: 0.82rem; }
+  .setlist-card-lg .sl-metric:not(:first-child) span { display: none; }
+  .setlist-card-lg .sl-metric span { text-transform: none; letter-spacing: 0; font-size: 0.76rem; }
+  .sl-maps-btn { height: 40px; font-size: 0.85rem; }
+  .setlist-card-lg .btn-play-round { flex-basis: 40px; width: 40px; height: 40px; }
+
+  /* Guitar, piano, violin */
+  .instrument-hub .hub-top-row { gap: 6px; margin-bottom: 6px; }
+  .hub-subtabs { padding: 3px; gap: 2px; margin-bottom: 0; }
+  .hub-subtab { padding: 5px 9px; font-size: 0.72rem; }
+  .instrument-hub .sound-select-wrap { padding: 2px 8px; }
+  .instrument-hub .sound-select-wrap select, .violin-tone-controls select, #ragam-scale-select { height: 30px; font-size: 0.78rem; }
+  .instrument-hub .root-pills-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-bottom: 8px; }
+  .instrument-hub .root-pill { min-width: 0; width: 100%; height: 30px; padding: 0; border-radius: 8px; font-size: 0.7rem; }
+  #violin-view .hub-top-row { gap: 6px; margin-bottom: 6px; }
+  #violin-view .violin-toolbar { margin-bottom: 6px; padding: 8px; gap: 6px; }
+  #violin-view .filter-pills-container { gap: 4px; margin: 0; }
+  #violin-view .tradition-filter-btn { padding: 4px 10px; font-size: 0.72rem; height: auto; }
+
+  /* Metronome: the -1 / +1 buttons below replace the arrows that crowded the dial */
+  .metro-shell { gap: 6px; }
+  .metro-shell .hub-top-row { gap: 6px; margin: 0; }
+  .metro-sound-wrap { width: 100%; flex-wrap: nowrap; }
+  .metro-sound-wrap label { display: none; }
+  .metro-sound-wrap select { flex: 1; min-width: 0; height: 30px; font-size: 0.8rem; }
+  .metro-hero-card { padding: 10px; gap: 8px; }
+  .metro-arrow-btn { display: none; }
+  .metro-pulse-ring { width: 136px; height: 136px; }
+  .metro-bpm-input { width: 110px; font-size: 2.6rem; }
+}
+.mobile-footer { display: none; }
+@media (max-width: 768px) {
+  .mobile-footer {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-top: 14px; padding: 12px 4px 0; border-top: 1px solid var(--border);
+    font-size: 0.72rem;
+  }
+}
+@media (max-width: 340px) {
+  .instrument-hub .root-pills-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
 @media (max-width: 350px) {
   .home-nav-item.active { padding: 0 11px; }
   .home-nav-item { font-size: 0.86rem; }
