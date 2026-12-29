@@ -32,7 +32,7 @@
   <link rel="apple-touch-icon" href="logo.png?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css?v=20261229aa">
+  <link rel="stylesheet" href="styles.css?v=20261229ab">
 </head>
 <body>
   <datalist id="time-sig-presets">
@@ -950,18 +950,56 @@ While my guitar gently weeps"></textarea>
 
   <!-- ADD TO SETLIST MODAL -->
   <div class="modal-overlay" id="add-song-modal">
-    <div class="modal">
+    <div class="modal" id="add-song-modal-card">
       <div class="modal-header">
-        <h2>Add Songs to Setlist</h2>
+        <div>
+          <h2>Add Songs to Setlist</h2>
+          <p class="modal-subtitle">Pick individually or paste a full gig song list to auto-match</p>
+        </div>
         <button type="button" class="modal-close" id="btn-add-song-close">&times;</button>
       </div>
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" id="add-song-tab-pick">Pick from Library</button>
+        <button type="button" class="modal-tab" id="add-song-tab-bulk">Bulk Import List</button>
+      </div>
       <div class="modal-body">
-        <input type="text" id="add-song-search" placeholder="Search songs..." class="modal-search">
-        <div class="modal-actions-top">
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-select-all-songs">Select All</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-deselect-all-songs">Deselect All</button>
+        <div id="add-song-pane-pick">
+          <input type="text" id="add-song-search" placeholder="Search songs..." class="modal-search">
+          <div class="modal-actions-top">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-select-all-songs">Select All</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-deselect-all-songs">Deselect All</button>
+          </div>
+          <div id="add-song-results" class="modal-results"></div>
         </div>
-        <div id="add-song-results" class="modal-results"></div>
+
+        <div id="add-song-pane-bulk" class="hidden">
+          <div class="bulk-import-split">
+            <div class="bulk-input-col">
+              <div class="bulk-col-head">
+                <span class="bulk-col-label">Paste song list</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-upload-list">Upload List</button>
+                <input type="file" id="bulk-list-file-input" accept=".pdf,.txt,.csv,.md,.docx,application/pdf,text/plain" hidden>
+              </div>
+              <textarea id="bulk-song-input" spellcheck="false" placeholder="Paste any numbered list, table, or WhatsApp setlist...&#10;1  Mitwa × Apna Bana →&#10;2  Oru Nokku Kaanuvan&#10;3  En Avale Adi En Avale&#10;4  Sundari Vaa"></textarea>
+              <label class="modal-checkbox bulk-notes-opt">
+                <input type="checkbox" id="bulk-add-unmatched-notes">
+                <span>Add unmatched tracks as setlist notes</span>
+              </label>
+            </div>
+            <div class="bulk-results-col">
+              <div class="bulk-col-head">
+                <span id="bulk-match-summary" class="bulk-match-summary">Paste a list to match songs</span>
+                <div class="bulk-quick-checks">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-bulk-check-all">Check All</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-bulk-uncheck-all">Uncheck</button>
+                </div>
+              </div>
+              <div id="bulk-match-results" class="bulk-match-results">
+                <div class="bulk-empty-hint">Matched and similar songs from your library will appear here in exact setlist order.</div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" id="btn-add-song-cancel">Cancel</button>
@@ -1388,9 +1426,9 @@ While my guitar gently weeps"></textarea>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
   </div>
 
-  <script src="theory-instruments.js?v=20261229aa"></script>
-  <script src="importer.js?v=20261229aa"></script>
-  <script src="studio-tools.js?v=20261229aa"></script>
-  <script src="app.js?v=20261229aa"></script>
+  <script src="theory-instruments.js?v=20261229ab"></script>
+  <script src="importer.js?v=20261229ab"></script>
+  <script src="studio-tools.js?v=20261229ab"></script>
+  <script src="app.js?v=20261229ab"></script>
 </body>
 </html>

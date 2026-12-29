@@ -195,8 +195,20 @@
     el.setlistSearch = $('#setlist-search');
     el.btnSetlistSearchClear = $('#btn-setlist-search-clear');
     el.addSongModal = $('#add-song-modal');
+    el.addSongModalCard = $('#add-song-modal-card');
+    el.addSongTabPick = $('#add-song-tab-pick');
+    el.addSongTabBulk = $('#add-song-tab-bulk');
+    el.addSongPanePick = $('#add-song-pane-pick');
+    el.addSongPaneBulk = $('#add-song-pane-bulk');
     el.addSongSearch = $('#add-song-search');
     el.addSongResults = $('#add-song-results');
+    el.bulkSongInput = $('#bulk-song-input');
+    el.bulkMatchSummary = $('#bulk-match-summary');
+    el.bulkMatchResults = $('#bulk-match-results');
+    el.bulkAddUnmatchedNotes = $('#bulk-add-unmatched-notes');
+    el.btnBulkUploadList = $('#btn-bulk-upload-list');
+    el.bulkListFileInput = $('#bulk-list-file-input');
+    el.btnAddSongConfirm = $('#btn-add-song-confirm');
     el.modalCreateSetlist = $('#modal-create-setlist');
     el.modalSetlistTitle = $('#modal-setlist-title');
     el.modalSetlistSubtitle = $('#modal-setlist-subtitle');
@@ -3945,12 +3957,150 @@
     syncSetlist();
   }
 
+  let addSongActiveTab = 'pick';
+  let bulkMatchedRows = [];
+
+  function updateAddSongConfirmLabel() {
+    if (!el.btnAddSongConfirm) return;
+    if (addSongActiveTab === 'bulk') {
+      const songCnt = new Set(bulkMatchedRows.filter(r => r.checked && r.songId).map(r => r.songId)).size;
+      const noteCnt = el.bulkAddUnmatchedNotes?.checked ? bulkMatchedRows.filter(r => !r.songId).length : 0;
+      const total = songCnt + noteCnt;
+      el.btnAddSongConfirm.textContent = total > 0 ? `Add ${songCnt} Song${songCnt !== 1 ? 's' : ''}${noteCnt ? ` + ${noteCnt} Note${noteCnt !== 1 ? 's' : ''}` : ''}` : 'Add Matched';
+    } else {
+      el.btnAddSongConfirm.textContent = selectedSongIds.size ? `Add Selected (${selectedSongIds.size})` : 'Add Selected';
+    }
+  }
+
+  function switchAddSongTab(tab) {
+    addSongActiveTab = tab === 'bulk' ? 'bulk' : 'pick';
+    const isBulk = addSongActiveTab === 'bulk';
+    el.addSongTabPick?.classList.toggle('active', !isBulk);
+    el.addSongTabBulk?.classList.toggle('active', isBulk);
+    el.addSongPanePick?.classList.toggle('hidden', isBulk);
+    el.addSongPaneBulk?.classList.toggle('hidden', !isBulk);
+    el.addSongModalCard?.classList.toggle('modal-bulk-wide', isBulk);
+    updateAddSongConfirmLabel();
+    requestAnimationFrame(() => (isBulk ? el.bulkSongInput : el.addSongSearch)?.focus());
+  }
+
+  function runBulkMatch() {
+    const raw = el.bulkSongInput?.value || '';
+    if (!raw.trim()) {
+      bulkMatchedRows = [];
+      renderBulkMatchResults();
+      return;
+    }
+    const existingIds = new Set((currentSetlist?.songs || []).filter(s => s && s.id).map(s => s.id));
+    const autoPicked = new Set();
+    const matches = window.DotWavImporter?.matchTracksToLibrary
+      ? window.DotWavImporter.matchTracksToLibrary(raw, allSongs)
+      : [];
+    bulkMatchedRows = matches.map(m => {
+      const bestId = m.best?.song?.id || '';
+      const alreadyInSetlist = !!(bestId && existingIds.has(bestId));
+      const shouldCheck = !!(bestId && !alreadyInSetlist && !autoPicked.has(bestId));
+      if (shouldCheck) autoPicked.add(bestId);
+      return {
+        query: m.query,
+        fromMashup: m.fromMashup || '',
+        candidates: m.candidates || [],
+        songId: bestId,
+        score: m.best?.score || 0,
+        tier: m.tier,
+        alreadyInSetlist,
+        checked: shouldCheck
+      };
+    });
+    renderBulkMatchResults();
+  }
+
+  function renderBulkMatchResults() {
+    if (!el.bulkMatchResults) return;
+    if (!bulkMatchedRows.length) {
+      if (el.bulkMatchSummary) el.bulkMatchSummary.textContent = 'Paste a list to match songs';
+      el.bulkMatchResults.innerHTML = '<div class="bulk-empty-hint">Matched and similar songs from your library will appear here in exact setlist order.</div>';
+      updateAddSongConfirmLabel();
+      return;
+    }
+    const highCnt = bulkMatchedRows.filter(r => r.songId && r.tier === 'high').length;
+    const simCnt = bulkMatchedRows.filter(r => r.songId && r.tier !== 'high').length;
+    const missCnt = bulkMatchedRows.filter(r => !r.songId).length;
+    if (el.bulkMatchSummary) {
+      el.bulkMatchSummary.textContent = `${highCnt} matched · ${simCnt} similar · ${missCnt} unmatched`;
+    }
+
+    const existingIds = new Set((currentSetlist?.songs || []).filter(s => s && s.id).map(s => s.id));
+    const sortedLib = [...allSongs].filter(s => s && s.id && s.title).sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    el.bulkMatchResults.innerHTML = '';
+
+    bulkMatchedRows.forEach((row, idx) => {
+      const div = document.createElement('div');
+      const statusCls = !row.songId ? 'is-unmatched' : (row.tier === 'high' ? 'is-matched' : 'is-similar');
+      div.className = `bulk-match-row ${statusCls}`;
+
+      const badgeHtml = !row.songId
+        ? '<span class="bm-badge none">No match</span>'
+        : (row.alreadyInSetlist
+            ? '<span class="bm-badge already">In setlist</span>'
+            : (row.tier === 'high'
+                ? `<span class="bm-badge high">${row.score >= 0.99 ? 'Exact' : Math.round(row.score * 100) + '%'}</span>`
+                : `<span class="bm-badge similar">Similar ${Math.round(row.score * 100)}%</span>`));
+
+      const candIds = new Set((row.candidates || []).map(c => c.song.id));
+      const candOpts = (row.candidates || []).map(c => {
+        const meta = [c.song.artist, c.song.key].filter(Boolean).join(' · ');
+        return `<option value="${esc(c.song.id)}" ${row.songId === c.song.id ? 'selected' : ''}>${Math.round(c.score * 100)}% · ${esc(c.song.title)}${meta ? ` (${esc(meta)})` : ''}</option>`;
+      }).join('');
+      const otherOpts = sortedLib.filter(s => !candIds.has(s.id)).map(s => {
+        const meta = [s.artist, s.key].filter(Boolean).join(' · ');
+        return `<option value="${esc(s.id)}" ${row.songId === s.id ? 'selected' : ''}>${esc(s.title)}${meta ? ` (${esc(meta)})` : ''}</option>`;
+      }).join('');
+
+      div.innerHTML = `
+        <input type="checkbox" class="bulk-row-check" ${row.checked ? 'checked' : ''} ${!row.songId ? 'disabled' : ''} aria-label="Include ${esc(row.query)}">
+        <div class="bulk-row-body">
+          <div class="bulk-row-top">
+            <span class="bulk-row-query" title="${esc(row.query)}"><span class="bulk-row-num">${idx + 1}.</span>${esc(row.query)}${row.fromMashup ? '<span class="bulk-mashup-tag">Mashup</span>' : ''}</span>
+            ${badgeHtml}
+          </div>
+          <select class="bulk-match-select" aria-label="Choose matching song for ${esc(row.query)}">
+            <option value="">— Skip / No match —</option>
+            ${candOpts ? `<optgroup label="Best Matches">${candOpts}</optgroup>` : ''}
+            ${otherOpts ? `<optgroup label="All Library Songs">${otherOpts}</optgroup>` : ''}
+          </select>
+        </div>`;
+
+      const chk = div.querySelector('.bulk-row-check');
+      const sel = div.querySelector('.bulk-match-select');
+      chk?.addEventListener('change', () => {
+        row.checked = chk.checked;
+        updateAddSongConfirmLabel();
+      });
+      sel?.addEventListener('change', () => {
+        row.songId = sel.value;
+        const foundCand = (row.candidates || []).find(c => c.song.id === row.songId);
+        row.score = foundCand ? foundCand.score : (row.songId ? 1.0 : 0);
+        row.tier = !row.songId ? 'none' : (row.score >= 0.85 ? 'high' : 'similar');
+        row.alreadyInSetlist = !!(row.songId && existingIds.has(row.songId));
+        row.checked = Boolean(row.songId);
+        renderBulkMatchResults();
+      });
+      el.bulkMatchResults.appendChild(div);
+    });
+    updateAddSongConfirmLabel();
+  }
+
   function openAddSongModal() {
     selectedSongIds.clear();
-    el.addSongSearch.value = '';
+    bulkMatchedRows = [];
+    if (el.addSongSearch) el.addSongSearch.value = '';
+    if (el.bulkSongInput) el.bulkSongInput.value = '';
+    if (el.bulkAddUnmatchedNotes) el.bulkAddUnmatchedNotes.checked = false;
     el.addSongModal.classList.add('open');
     renderAddSongResults('');
-    el.addSongSearch.focus();
+    renderBulkMatchResults();
+    switchAddSongTab('pick');
   }
 
   function renderAddSongResults(q) {
@@ -3967,12 +4117,37 @@
       div.addEventListener('click', () => {
         selectedSongIds.has(s.id) ? selectedSongIds.delete(s.id) : selectedSongIds.add(s.id);
         renderAddSongResults(el.addSongSearch.value);
+        updateAddSongConfirmLabel();
       });
       el.addSongResults.appendChild(div);
     });
+    updateAddSongConfirmLabel();
   }
 
   function addSelectedToSetlist() {
+    if (addSongActiveTab === 'bulk') {
+      const addedIds = new Set();
+      let songCount = 0;
+      let noteCount = 0;
+      const includeNotes = !!el.bulkAddUnmatchedNotes?.checked;
+      for (const row of bulkMatchedRows) {
+        if (row.checked && row.songId) {
+          if (addedIds.has(row.songId)) continue;
+          addedIds.add(row.songId);
+          currentSetlist.songs.push({ id: row.songId, played: false, transpose: 0 });
+          songCount++;
+        } else if (!row.songId && includeNotes && row.query) {
+          currentSetlist.songs.push({ type: 'note', text: row.query, played: false });
+          noteCount++;
+        }
+      }
+      if (!songCount && !noteCount) return toast('No matched songs selected', 'info');
+      el.addSongModal.classList.remove('open');
+      renderSetlistSongs();
+      syncSetlist();
+      toast(`Added ${songCount} song${songCount !== 1 ? 's' : ''}${noteCount ? ` and ${noteCount} note${noteCount !== 1 ? 's' : ''}` : ''}`, 'success');
+      return;
+    }
     if (!selectedSongIds.size) return toast('Select at least one song', 'info');
     selectedSongIds.forEach(id => currentSetlist.songs.push({ id, played: false, transpose: 0 }));
     el.addSongModal.classList.remove('open');
@@ -4937,6 +5112,37 @@
     safeBind('#btn-add-song-close', 'click', () => el.addSongModal.classList.remove('open'));
     safeBind('#btn-add-song-cancel', 'click', () => el.addSongModal.classList.remove('open'));
     safeBind('#btn-add-song-confirm', 'click', addSelectedToSetlist);
+    el.addSongTabPick?.addEventListener('click', () => switchAddSongTab('pick'));
+    el.addSongTabBulk?.addEventListener('click', () => switchAddSongTab('bulk'));
+    el.bulkSongInput?.addEventListener('input', debounce(runBulkMatch, 160));
+    el.bulkAddUnmatchedNotes?.addEventListener('change', updateAddSongConfirmLabel);
+    safeBind('#btn-bulk-check-all', 'click', () => {
+      const seen = new Set();
+      bulkMatchedRows.forEach(r => {
+        if (r.songId && !seen.has(r.songId)) { r.checked = true; seen.add(r.songId); }
+        else r.checked = false;
+      });
+      renderBulkMatchResults();
+    });
+    safeBind('#btn-bulk-uncheck-all', 'click', () => {
+      bulkMatchedRows.forEach(r => { r.checked = false; });
+      renderBulkMatchResults();
+    });
+    el.btnBulkUploadList?.addEventListener('click', () => el.bulkListFileInput?.click());
+    el.bulkListFileInput?.addEventListener('change', async () => {
+      const f = el.bulkListFileInput.files?.[0];
+      if (!f) return;
+      try {
+        const text = await window.DotWavImporter.extractRawFileText(f);
+        if (el.bulkSongInput) el.bulkSongInput.value = text;
+        runBulkMatch();
+        toast(`Loaded "${f.name}"`, 'success');
+      } catch (err) {
+        toast(err.message || 'Could not read list file', 'error');
+      } finally {
+        el.bulkListFileInput.value = '';
+      }
+    });
     el.addSongSearch?.addEventListener('input', () => renderAddSongResults(el.addSongSearch.value));
     safeBind('#btn-select-all-songs', 'click', () => {
       allSongs.filter(s => !(currentSetlist?.songs || []).some(sls => sls.id === s.id)).forEach(s => selectedSongIds.add(s.id));

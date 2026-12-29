@@ -1092,6 +1092,280 @@
     return parsed;
   }
 
+  // ═══════════════════════════════════════════════════════
+  // 3. BULK SETLIST IMPORT (List Parser + Fuzzy Phonetic Matcher)
+  // ═══════════════════════════════════════════════════════
+  const TRACK_NOISE_WORDS = /\b(?:chords?|lyrics?|guitar|piano|violin|tabs?|cover|unplugged|live|official|version|acoustic|karaoke|full\s+song|audio|video)\b/gi;
+  const BULK_HEADER_RE = /^(?:#|no\.?|sl\.?\s*no\.?|track|track\s+title|song|song\s+title|title|final\s+list|setlist|song\s+list|playlist|order|artist|key|bpm|tempo|notes?|duration|remarks?)$/i;
+  const BULK_DATE_RE = /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{2,4})?$|^\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+\d{2,4})?$|^\d{4}-\d{2}-\d{2}$|^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i;
+
+  function normalizeTrackText(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(TRACK_NOISE_WORDS, ' ')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function normalizeTrackPhonetic(s) {
+    return normalizeTrackText(s)
+      .replace(/ph/g, 'f')
+      .replace(/bh/g, 'b')
+      .replace(/dh/g, 'd')
+      .replace(/th/g, 't')
+      .replace(/kh/g, 'k')
+      .replace(/gh/g, 'g')
+      .replace(/jh/g, 'j')
+      .replace(/chh/g, 'c')
+      .replace(/ch/g, 'c')
+      .replace(/sh/g, 's')
+      .replace(/zh/g, 'l')
+      .replace(/w/g, 'v')
+      .replace(/y/g, 'i')
+      .replace(/ee/g, 'i')
+      .replace(/oo/g, 'u')
+      .replace(/aa/g, 'a')
+      .replace(/ou/g, 'u')
+      .replace(/au/g, 'a')
+      .replace(/ae/g, 'e')
+      .replace(/ai/g, 'i')
+      .replace(/(.)\1+/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function levenshteinSim(a, b) {
+    if (!a && !b) return 1;
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    const m = a.length, n = b.length;
+    if (Math.abs(m - n) > Math.max(m, n) * 0.75) return 0;
+    let prev = new Array(n + 1);
+    let curr = new Array(n + 1);
+    for (let j = 0; j <= n; j++) prev[j] = j;
+    for (let i = 1; i <= m; i++) {
+      curr[0] = i;
+      const ca = a.charCodeAt(i - 1);
+      for (let j = 1; j <= n; j++) {
+        const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+        curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      }
+      const tmp = prev; prev = curr; curr = tmp;
+    }
+    return 1 - prev[n] / Math.max(m, n);
+  }
+
+  function bigramDice(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    const sa = a.replace(/\s+/g, '');
+    const sb = b.replace(/\s+/g, '');
+    if (sa.length < 2 || sb.length < 2) return sa === sb ? 1 : 0;
+    const map = new Map();
+    for (let i = 0; i < sa.length - 1; i++) {
+      const bg = sa.slice(i, i + 2);
+      map.set(bg, (map.get(bg) || 0) + 1);
+    }
+    let overlap = 0;
+    for (let j = 0; j < sb.length - 1; j++) {
+      const bg = sb.slice(j, j + 2);
+      const cnt = map.get(bg) || 0;
+      if (cnt > 0) { overlap++; map.set(bg, cnt - 1); }
+    }
+    return (2 * overlap) / (sa.length - 1 + sb.length - 1);
+  }
+
+  function scoreSongMatch(query, songObj) {
+    const title = (songObj && songObj.title) || '';
+    const artist = (songObj && songObj.artist) || '';
+    const qNorm = normalizeTrackText(query);
+    const tNorm = normalizeTrackText(title);
+    if (!qNorm || !tNorm) return 0;
+
+    if (qNorm === tNorm) return 1.0;
+
+    const qPhon = normalizeTrackPhonetic(query);
+    const tPhon = normalizeTrackPhonetic(title);
+    if (qPhon && tPhon && qPhon === tPhon) return 0.97;
+
+    let best = 0;
+    const qComp = qPhon.replace(/\s+/g, '');
+    const tComp = tPhon.replace(/\s+/g, '');
+
+    // Substring / prefix match (handles "Venila Chandan" vs "Vennila Chandana Kinnam", "Apna Bana" vs "Apna Bana Le")
+    const minLen = Math.min(qNorm.length, tNorm.length);
+    const maxLen = Math.max(qNorm.length, tNorm.length);
+    if (minLen >= 4) {
+      if (tNorm.includes(qNorm) || qNorm.includes(tNorm)) {
+        const shorterIsQuery = qNorm.length <= tNorm.length;
+        if (shorterIsQuery || (tNorm.length >= 5 && tNorm.length / qNorm.length >= 0.45)) {
+          best = Math.max(best, 0.85 + 0.11 * (minLen / maxLen));
+        }
+      }
+      if (qPhon.length >= 4 && tPhon.length >= 4 && (tPhon.includes(qPhon) || qPhon.includes(tPhon))) {
+        const shorterIsQuery = qPhon.length <= tPhon.length;
+        if (shorterIsQuery || (tPhon.length >= 5 && tPhon.length / qPhon.length >= 0.45)) {
+          best = Math.max(best, 0.84 + 0.11 * (Math.min(qPhon.length, tPhon.length) / Math.max(qPhon.length, tPhon.length)));
+        }
+      }
+      // Space-insensitive phonetic match (handles "En Avale" vs "Ennavale")
+      if (qComp.length >= 5 && tComp.length >= 5 && (tComp.includes(qComp) || qComp.includes(tComp))) {
+        best = Math.max(best, 0.83 + 0.11 * (Math.min(qComp.length, tComp.length) / Math.max(qComp.length, tComp.length)));
+      }
+    }
+
+    // Token-by-token best fuzzy match (weighted by token length)
+    const qToks = qPhon.split(' ').filter(Boolean);
+    const tToks = tPhon.split(' ').filter(Boolean);
+    if (qToks.length && tToks.length) {
+      let wSum = 0, wTotal = 0;
+      for (const qt of qToks) {
+        let tb = 0;
+        for (const tt of tToks) {
+          const s = Math.max(levenshteinSim(qt, tt), bigramDice(qt, tt) * 0.94);
+          if (s > tb) tb = s;
+        }
+        const w = Math.max(2, qt.length);
+        wSum += tb * w;
+        wTotal += w;
+      }
+      const tokScore = wTotal ? wSum / wTotal : 0;
+      const wholeLev = Math.max(levenshteinSim(qNorm, tNorm), levenshteinSim(qPhon, tPhon), levenshteinSim(qComp, tComp));
+      const wholeDice = Math.max(bigramDice(qNorm, tNorm), bigramDice(qPhon, tPhon));
+      const combined = 0.45 * tokScore + 0.30 * wholeLev + 0.25 * wholeDice;
+      best = Math.max(best, Math.min(0.94, combined));
+    }
+
+    // Small boost if the query also mentions the song's artist
+    if (artist) {
+      const aNorm = normalizeTrackText(artist);
+      if (aNorm && aNorm.length >= 3 && qNorm.includes(aNorm)) {
+        best = Math.min(1.0, best + 0.04);
+      }
+    }
+
+    return Math.round(best * 1000) / 1000;
+  }
+
+  function parseBulkTrackList(rawText) {
+    const lines = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    const out = [];
+    for (const raw of lines) {
+      let s = raw.replace(/\u00a0/g, ' ').trim();
+      if (!s) continue;
+      // Strip trailing arrows & dash notes
+      s = s.replace(/\s*(?:→|⇒|➜|➝|-->|->|—)\s*$/g, '').trim();
+      // Ignore standalone row numbers from 2-col table copies
+      if (/^\d{1,3}[.):\-]?$/.test(s)) continue;
+      // Strip leading numbers / bullets / tabs
+      s = s.replace(/^\d{1,3}\s*[.):\-]\s*/, '')
+           .replace(/^\d{1,3}(?:\t+|\s{2,})/, '')
+           .replace(/^(?:[-•*●▪◦]|\d+\t)\s*/, '')
+           .trim();
+      // Also strip a single leading number followed by space when followed by letters (e.g. "1 Mitwa")
+      s = s.replace(/^\d{1,2}\s+(?=[A-Za-z])/, '').trim();
+      // Re-trim trailing transition arrow in case of whitespace
+      s = s.replace(/\s*(?:→|⇒|➜|➝|-->|->)\s*$/g, '').trim();
+      // Take only first cell if copied as TSV with extra columns (e.g. "Mitwa\tEm\t120")
+      if (s.includes('\t')) {
+        const parts = s.split('\t').map(p => p.trim()).filter(Boolean);
+        s = parts[0] && /^\d{1,3}$/.test(parts[0]) && parts[1] ? parts[1] : (parts[0] || '');
+      }
+      if (!s || s.length < 2) continue;
+      if (BULK_HEADER_RE.test(s) || BULK_DATE_RE.test(s)) continue;
+      if (/^#\s+track/i.test(s) || /^track\s+title\b/i.test(s)) continue;
+      if (/^[_\-=*#.\s|]+$/.test(s)) continue;
+      out.push(s);
+    }
+    return out;
+  }
+
+  function rankCandidates(query, librarySongs) {
+    const scored = [];
+    for (const s of (librarySongs || [])) {
+      if (!s || !s.id || !s.title) continue;
+      const score = scoreSongMatch(query, s);
+      if (score >= 0.35) scored.push({ song: s, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 5);
+  }
+
+  function matchTracksToLibrary(rawText, librarySongs) {
+    const tracks = parseBulkTrackList(rawText);
+    const results = [];
+    let idx = 0;
+
+    for (const track of tracks) {
+      const hasMashupSep = /\s*(?:×|\+|\/)\s*|\s+x\s+/i.test(track);
+      const wholeCands = rankCandidates(track, librarySongs);
+      const wholeBest = wholeCands[0] || null;
+      const rawExact = wholeBest && wholeBest.song.title.toLowerCase().trim() === track.toLowerCase().trim();
+
+      if (hasMashupSep && !rawExact) {
+        const parts = track.split(/\s*(?:×|\+|\/)\s*|\s+x\s+/i).map(p => p.trim()).filter(p => p.length >= 2);
+        if (parts.length > 1) {
+          for (const part of parts) {
+            const cands = rankCandidates(part, librarySongs);
+            const top = cands[0] || null;
+            const tier = top && top.score >= 0.85 ? 'high' : (top && top.score >= 0.56 ? 'similar' : 'none');
+            results.push({ index: idx++, query: part, fromMashup: track, best: tier !== 'none' ? top : null, candidates: cands, tier });
+          }
+          continue;
+        }
+      }
+
+      const tier = wholeBest && wholeBest.score >= 0.85 ? 'high' : (wholeBest && wholeBest.score >= 0.56 ? 'similar' : 'none');
+      results.push({ index: idx++, query: track, fromMashup: '', best: tier !== 'none' ? wholeBest : null, candidates: wholeCands, tier });
+    }
+    return results;
+  }
+
+  async function extractRawFileText(file) {
+    if (!file) throw new Error('No file selected.');
+    const name = file.name || '';
+    const ext = (name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
+    const mime = (file.type || '').toLowerCase();
+
+    if (ext === 'pdf' || mime === 'application/pdf') {
+      if (typeof rootScope.pdfjsLib === 'undefined') {
+        throw new Error('PDF reader is still loading. Try again in a moment.');
+      }
+      const pdfjs = rootScope.pdfjsLib;
+      if (!pdfjs.GlobalWorkerOptions.workerSrc) {
+        pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+      const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+      const lines = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const vp = page.getViewport({ scale: 1 });
+        const tc = await page.getTextContent({ includeMarkedContent: false });
+        const items = tc.items.map(it => {
+          const tr = it.transform || [1, 0, 0, 1, 0, 0];
+          return { str: it.str, x: tr[4], y: tr[5], width: it.width, height: Math.hypot(tr[2], tr[3]) || it.height || 11 };
+        });
+        for (const r of groupItemsIntoRows(items, vp.height)) {
+          if (r.text) lines.push(r.text);
+        }
+      }
+      return lines.join('\n');
+    }
+    if (ext === 'docx' || mime.includes('wordprocessingml')) {
+      const xml = await extractZipEntryText(await file.arrayBuffer(), 'word/document.xml');
+      const text = xml
+        .replace(/<w:br[^>]*\/>/gi, '\n')
+        .replace(/<w:tab[^>]*\/>/gi, '\t')
+        .replace(/<\/w:p>/gi, '\n')
+        .replace(/<[^>]+>/g, '');
+      return decodeXmlEntities(text);
+    }
+    return await file.text();
+  }
+
   const api = {
     isChordToken,
     isRepeatToken,
@@ -1108,6 +1382,12 @@
     parsePdfPages,
     parsePdfFile,
     parseUploadedFile,
+    normalizeTrackText,
+    normalizeTrackPhonetic,
+    scoreSongMatch,
+    parseBulkTrackList,
+    matchTracksToLibrary,
+    extractRawFileText,
     computeStats
   };
 
