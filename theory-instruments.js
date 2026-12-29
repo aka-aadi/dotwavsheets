@@ -535,12 +535,36 @@
   if (!GUITAR_PRESETS[guitarSoundMode]) guitarSoundMode = 'acoustic';
 
   let audioCtx = null;
+  let guitarMasterComp = null;
   let pianoSampler = null;
   let pianoSamplerReady = false;
+  let pianoSamplerPromise = null;
   let pianoFallbackSynth = null;
   let pianoExtraSynths = {};
   let guitarReverbNode = null;
   let guitarToneSynths = {};
+  let toneMasterNode = null;
+
+  function getToneMaster(Tone) {
+    if (!toneMasterNode && Tone) {
+      toneMasterNode = new Tone.Limiter(-2).toDestination();
+    }
+    return toneMasterNode || Tone.Destination;
+  }
+
+  function getGuitarMaster(ctx) {
+    if (!guitarMasterComp) {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -10;
+      comp.knee.value = 12;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.1;
+      comp.connect(ctx.destination);
+      guitarMasterComp = comp;
+    }
+    return guitarMasterComp;
+  }
 
   function getAudioCtx() {
     if (typeof window === 'undefined') return null;
@@ -589,6 +613,7 @@
 
   let guitarSamplers = {};
   let guitarSamplerReady = {};
+  let guitarSamplerPromises = {};
   const FLUID_BASE = 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/';
   const GUITAR_SAMPLE_MAP = {
     acoustic: 'acoustic_guitar_steel-mp3',
@@ -599,11 +624,16 @@
   };
 
   function ensureGuitarSampler(Tone, mode) {
-    if (!Tone || guitarSamplers[mode]) return guitarSamplers[mode] || null;
+    if (!Tone) return null;
+    if (guitarSamplers[mode]) return guitarSamplers[mode];
     const folder = GUITAR_SAMPLE_MAP[mode];
     if (!folder) return null;
     try {
-      const rev = new Tone.Reverb({ decay: mode === 'jazz' ? 2.4 : 1.3, wet: mode === 'rock' ? 0.14 : 0.2 }).toDestination();
+      const master = getToneMaster(Tone);
+      const rev = new Tone.Reverb({ decay: mode === 'jazz' ? 2.4 : 1.3, wet: mode === 'rock' ? 0.14 : 0.18 }).connect(master);
+      let resolveReady;
+      guitarSamplerPromises[mode] = new Promise(resolve => { resolveReady = resolve; });
+      const safetyTimer = setTimeout(() => resolveReady && resolveReady(false), 2000);
       guitarSamplers[mode] = new Tone.Sampler({
         urls: {
           'E2': 'E2.mp3',
@@ -615,11 +645,25 @@
         },
         release: 1.1,
         baseUrl: `${FLUID_BASE}${folder}/`,
-        onload: () => { guitarSamplerReady[mode] = true; }
+        onload: () => {
+          clearTimeout(safetyTimer);
+          guitarSamplerReady[mode] = true;
+          if (resolveReady) resolveReady(true);
+        }
       }).connect(rev);
-      guitarSamplers[mode].volume.value = mode === 'rock' ? -5 : -3;
-    } catch (_) {}
+      guitarSamplers[mode].volume.value = mode === 'rock' ? -4 : -2;
+    } catch (_) {
+      guitarSamplerPromises[mode] = Promise.resolve(false);
+    }
     return guitarSamplers[mode] || null;
+  }
+
+  async function waitForGuitarSampler(Tone, mode) {
+    if (!Tone) return false;
+    if (guitarSamplerReady[mode] && guitarSamplers[mode]) return true;
+    ensureGuitarSampler(Tone, mode);
+    if (guitarSamplerPromises[mode]) await guitarSamplerPromises[mode];
+    return !!(guitarSamplerReady[mode] && guitarSamplers[mode]);
   }
 
   function playKarplusGuitar(midi, delaySec = 0, durationSec = 2.6, preset = 'acoustic') {
@@ -702,7 +746,7 @@
 
     const gain = ctx.createGain();
     const startAt = ctx.currentTime + delaySec;
-    const peak = preset === 'rock' ? 0.24 : 0.44;
+    const peak = preset === 'rock' ? 0.18 : 0.22;
     gain.gain.setValueAtTime(0.001, startAt);
     gain.gain.linearRampToValueAtTime(peak, startAt + 0.005);
     gain.gain.exponentialRampToValueAtTime(0.001, startAt + durationSec);
@@ -710,7 +754,7 @@
     let chain = src;
     for (const nd of nodes) { chain.connect(nd); chain = nd; }
     chain.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(getGuitarMaster(ctx));
     gain.connect(getGuitarReverb(ctx));
     src.start(startAt);
   }
@@ -724,7 +768,11 @@
   function ensureGrandSampler(Tone) {
     if (pianoSampler) return pianoSampler;
     try {
-      const rev = new Tone.Reverb({ decay: 2.2, wet: 0.16 }).toDestination();
+      const master = getToneMaster(Tone);
+      const rev = new Tone.Reverb({ decay: 2.2, wet: 0.15 }).connect(master);
+      let resolveReady;
+      pianoSamplerPromise = new Promise(resolve => { resolveReady = resolve; });
+      const safetyTimer = setTimeout(() => resolveReady && resolveReady(false), 2000);
       pianoSampler = new Tone.Sampler({
         urls: {
           'C3': 'C3.mp3',
@@ -738,14 +786,29 @@
         },
         release: 1.4,
         baseUrl: 'https://tonejs.github.io/audio/salamander/',
-        onload: () => { pianoSamplerReady = true; }
+        onload: () => {
+          clearTimeout(safetyTimer);
+          pianoSamplerReady = true;
+          if (resolveReady) resolveReady(true);
+        }
       }).connect(rev);
-      pianoSampler.volume.value = -2;
-    } catch (_) {}
+      pianoSampler.volume.value = -3;
+    } catch (_) {
+      pianoSamplerPromise = Promise.resolve(false);
+    }
     return pianoSampler;
   }
 
+  async function waitForGrandSampler(Tone) {
+    if (!Tone) return false;
+    if (pianoSamplerReady && pianoSampler) return true;
+    ensureGrandSampler(Tone);
+    if (pianoSamplerPromise) await pianoSamplerPromise;
+    return !!(pianoSamplerReady && pianoSampler);
+  }
+
   function getPianoSynthForMode(Tone, mode) {
+    const master = getToneMaster(Tone);
     if (mode === 'grand') {
       ensureGrandSampler(Tone);
       if (pianoSampler && pianoSamplerReady) return pianoSampler;
@@ -753,14 +816,14 @@
         pianoFallbackSynth = new Tone.PolySynth(Tone.Synth, {
           oscillator: { type: 'triangle8' },
           envelope: { attack: 0.008, decay: 0.4, sustain: 0.25, release: 1.3 }
-        }).toDestination();
+        }).connect(master);
         pianoFallbackSynth.volume.value = -7;
       }
       return pianoFallbackSynth;
     }
     if (!pianoExtraSynths[mode]) {
       if (mode === 'rhodes') {
-        const trem = new Tone.Tremolo(4.2, 0.35).toDestination().start();
+        const trem = new Tone.Tremolo(4.2, 0.35).connect(master).start();
         const rev = new Tone.Reverb({ decay: 1.8, wet: 0.18 }).connect(trem);
         pianoExtraSynths[mode] = new Tone.PolySynth(Tone.FMSynth, {
           harmonicity: 3.0, modulationIndex: 2.1,
@@ -769,9 +832,9 @@
           envelope: { attack: 0.008, decay: 0.7, sustain: 0.22, release: 1.35 },
           modulationEnvelope: { attack: 0.005, decay: 0.22, sustain: 0.08, release: 0.5 }
         }).connect(rev);
-        pianoExtraSynths[mode].volume.value = -7;
+        pianoExtraSynths[mode].volume.value = -5;
       } else if (mode === 'upright') {
-        const eq = new Tone.EQ3({ low: 2, mid: 1.5, high: 3 }).toDestination();
+        const eq = new Tone.EQ3({ low: 2, mid: 1.5, high: 3 }).connect(master);
         const rev = new Tone.Reverb({ decay: 1.3, wet: 0.12 }).connect(eq);
         pianoExtraSynths[mode] = new Tone.PolySynth(Tone.FMSynth, {
           harmonicity: 1, modulationIndex: 1.2,
@@ -779,25 +842,25 @@
           modulation: { type: 'sine' },
           envelope: { attack: 0.004, decay: 0.42, sustain: 0.14, release: 0.9 }
         }).connect(rev);
-        pianoExtraSynths[mode].volume.value = -6;
+        pianoExtraSynths[mode].volume.value = -5;
       } else if (mode === 'pad') {
-        const lp = new Tone.Filter(1450, 'lowpass').toDestination();
+        const lp = new Tone.Filter(1450, 'lowpass').connect(master);
         const rev = new Tone.Reverb({ decay: 4.2, wet: 0.45 }).connect(lp);
         pianoExtraSynths[mode] = new Tone.PolySynth(Tone.Synth, {
           oscillator: { type: 'fatsawtooth', count: 3, spread: 18 },
           envelope: { attack: 0.42, decay: 0.6, sustain: 0.78, release: 2.4 }
         }).connect(rev);
-        pianoExtraSynths[mode].volume.value = -16;
+        pianoExtraSynths[mode].volume.value = -10;
       } else {
         // Harpsichord (plucked bright quill + subtle room)
-        const rev = new Tone.Reverb({ decay: 1.1, wet: 0.16 }).toDestination();
+        const rev = new Tone.Reverb({ decay: 1.1, wet: 0.16 }).connect(master);
         pianoExtraSynths[mode] = new Tone.PolySynth(Tone.FMSynth, {
           harmonicity: 2, modulationIndex: 4.5,
           oscillator: { type: 'sawtooth' },
           modulation: { type: 'square' },
           envelope: { attack: 0.002, decay: 0.42, sustain: 0.06, release: 0.35 }
         }).connect(rev);
-        pianoExtraSynths[mode].volume.value = -13;
+        pianoExtraSynths[mode].volume.value = -9;
       }
     }
     return pianoExtraSynths[mode];
@@ -851,17 +914,14 @@
 
   async function playGuitarNote(midi, delaySec = 0, durationSec = 2.4) {
     const mode = guitarSoundMode;
-    const Tone = typeof rootScope.Tone !== 'undefined' ? rootScope.Tone : null;
-    if (Tone && guitarSamplerReady[mode] && guitarSamplers[mode]) {
+    const Tone = await ensureTone();
+    if (Tone && await waitForGuitarSampler(Tone, mode)) {
       try {
-        await ensureTone();
         const note = Tone.Frequency(midi, 'midi').toNote();
         guitarSamplers[mode].triggerAttackRelease(note, Math.min(2.6, durationSec), Tone.now() + delaySec);
         return;
       } catch (_) {}
     }
-    // Kick off non-blocking background sample load for next note
-    if (Tone && !guitarSamplers[mode]) ensureTone().then(T => T && ensureGuitarSampler(T, mode));
     playKarplusGuitar(midi, delaySec, durationSec, mode);
   }
 
@@ -872,14 +932,27 @@
     const indices = [0, 1, 2, 3, 4, 5].filter(s => v.frets[s] >= 0);
     if (direction === 'up') indices.reverse();
     const gap = direction === 'arp' ? 0.14 : 0.036;
+    const mode = guitarSoundMode;
+    const Tone = await ensureTone();
+    if (Tone && await waitForGuitarSampler(Tone, mode)) {
+      const startAt = Tone.now() + 0.02;
+      indices.forEach((s, step) => {
+        try {
+          const note = Tone.Frequency(STD_OPEN[s] + v.frets[s], 'midi').toNote();
+          guitarSamplers[mode].triggerAttackRelease(note, 2.3, startAt + step * gap);
+        } catch (_) {}
+      });
+      return;
+    }
     indices.forEach((s, step) => {
-      playGuitarNote(STD_OPEN[s] + v.frets[s], step * gap, 2.3);
+      playKarplusGuitar(STD_OPEN[s] + v.frets[s], step * gap, 2.3, mode);
     });
   }
 
   async function playPianoNote(midi, duration = 1.0) {
     const Tone = await ensureTone();
     if (!Tone) return;
+    if (pianoSoundMode === 'grand') await waitForGrandSampler(Tone);
     const s = getPianoSynthForMode(Tone, pianoSoundMode);
     const note = Tone.Frequency(midi, 'midi').toNote();
     s.triggerAttackRelease(note, duration);
@@ -903,6 +976,7 @@
   async function playPianoChord(chordName, inversion = 0, arpeggio = false) {
     const Tone = await ensureTone();
     if (!Tone) return;
+    if (pianoSoundMode === 'grand') await waitForGrandSampler(Tone);
     const rhMidis = getPianoChordMidis(chordName, inversion);
     if (!rhMidis.length) return;
     const info = parseChordName(chordName);
@@ -1273,6 +1347,7 @@
 
   function mountGuitarHub(containerEl, searchQuery = '') {
     if (!containerEl) return;
+    if (typeof rootScope.Tone !== 'undefined') ensureGuitarSampler(rootScope.Tone, guitarSoundMode);
     const q = (searchQuery || '').trim().toLowerCase();
 
     const subtabBar = `
@@ -1534,6 +1609,7 @@
 
   function mountPianoHub(containerEl, searchQuery = '') {
     if (!containerEl) return;
+    if (typeof rootScope.Tone !== 'undefined' && pianoSoundMode === 'grand') ensureGrandSampler(rootScope.Tone);
     detachVirtualPianoKeys();
     const q = (searchQuery || '').trim().toLowerCase();
 

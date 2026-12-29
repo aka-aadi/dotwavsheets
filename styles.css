@@ -4530,3 +4530,258 @@ body:not(.admin-unlocked) #home-screen[data-active-tab="songs"] #btn-home-new { 
   background: var(--bg-surface);
   border: 1px solid var(--border);
 }
+
+
+/* ═══════════════════════════════════════════════════════
+   POLISHED MOBILE HEADERS · FILTERS · DROPDOWNS · TOOLBARS
+   ═══════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  /* Home topbar: crisp aligned search bar + neat action button */
+  #home-screen .home-topbar {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  #home-screen .home-topbar-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+  #home-screen .home-search-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  #home-screen .home-search-input {
+    height: 38px;
+    border-radius: 12px;
+    font-size: 0.88rem;
+  }
+  #home-screen[data-active-tab="setlists"] #btn-home-new:not(.hidden) {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 12px;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* Songs filter bar: unified balanced 50/50 card */
+  .songs-filter-bar {
+    padding: 6px;
+    border-radius: 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    margin-bottom: 10px;
+  }
+  .songs-filter-left {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    width: 100%;
+  }
+  .songs-filter-left .select-ctrl {
+    width: 100%;
+    height: 34px !important;
+    border-radius: 9px;
+    font-size: 0.8rem !important;
+    padding: 0 26px 0 10px;
+  }
+
+  /* Instrument & Metronome hubs: stacked, even, full-width strips */
+  .hub-top-row,
+  #violin-view .hub-top-row,
+  .metro-shell .hub-top-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .hub-subtabs {
+    width: 100%;
+    display: flex;
+    padding: 3px;
+    gap: 3px;
+    border-radius: 12px;
+  }
+  .hub-subtab {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+    padding: 7px 6px;
+    font-size: 0.74rem;
+    border-radius: 9px;
+  }
+  .instrument-hub .sound-select-wrap,
+  .violin-tone-controls,
+  .metro-sound-wrap {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-sizing: border-box;
+  }
+  .instrument-hub .sound-select-wrap select,
+  .violin-tone-controls select,
+  .metro-sound-wrap select {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+  }
+  .violin-tone-controls label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+  #btn-violin-drone,
+  #metro-preview-sound {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 9px;
+    flex-shrink: 0;
+  }
+
+  /* Violin tradition filter card: 2 neat rows */
+  #violin-view .violin-toolbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 14px;
+    margin-bottom: 10px;
+  }
+  #violin-view .filter-pills-container {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+  }
+  #violin-view .tradition-filter-btn {
+    padding: 6px 4px;
+    font-size: 0.72rem;
+    text-align: center;
+    justify-content: center;
+    border-radius: 9px;
+  }
+  #violin-view .hub-toolbar-group.inline-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+  #violin-view .hub-toolbar-group.inline-row label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  #ragam-scale-select {
+    flex: 1;
+    height: 34px;
+    border-radius: 9px;
+  }
+
+  /* Setlist detail toolbar: full search row + balanced 3-button row */
+  .setlist-toolbar-inner {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .setlist-controls-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .setlist-controls-row .setlist-search-wrap {
+    width: 100%;
+    max-width: 100%;
+  }
+  .setlist-controls-row .home-search-input {
+    height: 38px;
+    border-radius: 12px;
+  }
+  .setlist-controls-row .setlist-toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.2fr;
+    gap: 6px;
+    width: 100%;
+  }
+  .setlist-controls-row .setlist-toolbar-actions .btn {
+    height: 36px;
+    padding: 0 8px;
+    border-radius: 10px;
+    justify-content: center;
+    font-size: 0.78rem;
+  }
+
+  /* Editor quickbar & toolbar: clean 2-row grids */
+  .meta-quickbar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .meta-quickbar > input.quick-title,
+  .meta-quickbar > input.quick-artist {
+    width: 100%;
+    height: 34px;
+    border-radius: 9px;
+  }
+  .quick-meta-pills {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .quick-meta-pills > *,
+  .quick-meta-pills .select-ctrl,
+  .quick-meta-pills .quick-bpm-wrap,
+  .quick-meta-pills .quick-ts-wrap {
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    border-radius: 9px;
+    justify-content: center;
+  }
+  .quick-meta-pills .quick-ts-wrap input,
+  .quick-meta-pills .quick-bpm-wrap input {
+    width: 100%;
+    min-width: 0;
+  }
+  .editor-toolbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .editor-toolbar .toolbar-left {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .editor-toolbar .toolbar-right {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    width: 100%;
+  }
+  .editor-toolbar .toolbar-left .btn,
+  .editor-toolbar .toolbar-right .btn {
+    width: 100%;
+    height: 34px;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 0.76rem;
+    padding: 0 8px;
+  }
+}

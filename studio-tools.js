@@ -31,6 +31,7 @@
   let wavLoadPromise = null;
   let noiseBuffer = null;
   let hallReverb = null;
+  let metroMaster = null;
 
   function ensureAudioCtx() {
     if (!audioCtx) {
@@ -48,6 +49,29 @@
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     }
     return audioCtx;
+  }
+
+  async function ensureAudioCtxReady() {
+    const ctx = ensureAudioCtx();
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') {
+      try { await ctx.resume(); } catch (_) {}
+    }
+    return ctx;
+  }
+
+  function getMetroMaster(ctx) {
+    if (!metroMaster) {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -8;
+      comp.knee.value = 10;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.002;
+      comp.release.value = 0.08;
+      comp.connect(ctx.destination);
+      metroMaster = comp;
+    }
+    return metroMaster;
   }
 
   function getHallReverb(ctx) {
@@ -115,11 +139,11 @@
     // level: 3 = strong bar 1, 2 = group accent, 1 = normal beat, 0.5 = subdivision (8th/triplet/16th), 0 = mute
     if (level <= 0 || !ctx) return;
     const vol = Math.max(0.05, Math.min(1.5, volume));
-    // Audible subdivision clicks (0.58) so 8th/triplet/16th notes cut clearly!
+    const master = getMetroMaster(ctx);
     const gainVal = vol * (
-      level >= 3 ? 1.0 :
+      level >= 3 ? 0.96 :
       level >= 2 ? 0.84 :
-      level >= 1 ? 0.70 : 0.92
+      level >= 1 ? 0.74 : 0.82
     );
 
     const sound = soundId || getSavedMetroSound();
@@ -131,7 +155,7 @@
       src.playbackRate.value = level >= 3 ? 1.05 : (level >= 2 ? 0.90 : (level >= 1 ? 1.0 : 1.22));
       const g = ctx.createGain();
       g.gain.setValueAtTime(gainVal, time);
-      src.connect(g).connect(ctx.destination);
+      src.connect(g).connect(master);
       src.start(time);
       return;
     }
@@ -148,9 +172,9 @@
       filt.frequency.value = baseFreq;
       filt.Q.value = 3.8;
       g.gain.setValueAtTime(0.001, time);
-      g.gain.linearRampToValueAtTime(gainVal * 1.1, time + 0.002);
+      g.gain.linearRampToValueAtTime(gainVal * 0.95, time + 0.002);
       g.gain.exponentialRampToValueAtTime(0.001, time + (level < 1 ? 0.042 : 0.068));
-      osc.connect(filt).connect(g).connect(ctx.destination);
+      osc.connect(filt).connect(g).connect(master);
       osc.start(time);
       osc.stop(time + 0.08);
       return;
@@ -162,9 +186,9 @@
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(level >= 3 ? 460 : (level >= 2 ? 380 : (level >= 1 ? 310 : 540)), time);
       osc.frequency.exponentialRampToValueAtTime(140, time + 0.025);
-      og.gain.setValueAtTime(gainVal * 0.85, time);
+      og.gain.setValueAtTime(gainVal * 0.78, time);
       og.gain.exponentialRampToValueAtTime(0.001, time + 0.042);
-      osc.connect(og).connect(ctx.destination);
+      osc.connect(og).connect(master);
       osc.start(time);
       osc.stop(time + 0.05);
       if (noiseBuffer) {
@@ -174,9 +198,9 @@
         hp.type = 'highpass';
         hp.frequency.value = level < 1 ? 4200 : (level >= 2 ? 2200 : 3000);
         const ng = ctx.createGain();
-        ng.gain.setValueAtTime(gainVal * 0.56, time);
+        ng.gain.setValueAtTime(gainVal * 0.52, time);
         ng.gain.exponentialRampToValueAtTime(0.001, time + 0.032);
-        ns.connect(hp).connect(ng).connect(ctx.destination);
+        ns.connect(hp).connect(ng).connect(master);
         ns.start(time);
         ns.stop(time + 0.04);
       }
@@ -191,9 +215,9 @@
       bp.frequency.value = level >= 3 ? 4800 : (level >= 2 ? 6200 : (level >= 1 ? 7600 : 9400));
       const g = ctx.createGain();
       const dur = level >= 3 ? 0.085 : (level >= 2 ? 0.062 : (level >= 1 ? 0.042 : 0.028));
-      g.gain.setValueAtTime(gainVal * 0.65, time);
+      g.gain.setValueAtTime(gainVal * 0.62, time);
       g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-      ns.connect(bp).connect(g).connect(ctx.destination);
+      ns.connect(bp).connect(g).connect(master);
       ns.start(time);
       ns.stop(time + dur + 0.01);
       return;
@@ -210,9 +234,9 @@
         bass.frequency.setValueAtTime(132, time);
         bass.frequency.exponentialRampToValueAtTime(88, time + 0.16);
         bg.gain.setValueAtTime(0.001, time);
-        bg.gain.linearRampToValueAtTime(gainVal * 0.95, time + 0.005);
+        bg.gain.linearRampToValueAtTime(gainVal * 0.85, time + 0.005);
         bg.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
-        bass.connect(bg).connect(ctx.destination);
+        bass.connect(bg).connect(master);
         bass.start(time);
         bass.stop(time + 0.27);
       }
@@ -224,9 +248,9 @@
       day.frequency.exponentialRampToValueAtTime(dFreq, time + 0.022);
       const decay = isTin ? 0.19 : (isSub ? 0.042 : 0.13);
       dg.gain.setValueAtTime(0.001, time);
-      dg.gain.linearRampToValueAtTime(gainVal * (isSub ? 0.56 : 0.78), time + 0.003);
+      dg.gain.linearRampToValueAtTime(gainVal * (isSub ? 0.56 : 0.72), time + 0.003);
       dg.gain.exponentialRampToValueAtTime(0.001, time + decay);
-      day.connect(dg).connect(ctx.destination);
+      day.connect(dg).connect(master);
       day.start(time);
       day.stop(time + decay + 0.02);
       if (noiseBuffer && !isSub) {
@@ -237,9 +261,9 @@
         bp.frequency.value = isTin ? 2700 : 1900;
         bp.Q.value = 1.6;
         const ng = ctx.createGain();
-        ng.gain.setValueAtTime(gainVal * 0.30, time);
+        ng.gain.setValueAtTime(gainVal * 0.28, time);
         ng.gain.exponentialRampToValueAtTime(0.001, time + 0.028);
-        ns.connect(bp).connect(ng).connect(ctx.destination);
+        ns.connect(bp).connect(ng).connect(master);
         ns.start(time);
         ns.stop(time + 0.035);
       }
@@ -255,18 +279,19 @@
       time
     );
     g.gain.setValueAtTime(0.001, time);
-    g.gain.linearRampToValueAtTime(gainVal * (level >= 3 ? 0.36 : 0.65), time + 0.002);
+    g.gain.linearRampToValueAtTime(gainVal * (level >= 3 ? 0.28 : 0.48), time + 0.002);
     g.gain.exponentialRampToValueAtTime(0.001, time + (level < 1 ? 0.035 : 0.055));
-    osc.connect(g).connect(ctx.destination);
+    osc.connect(g).connect(master);
     osc.start(time);
     osc.stop(time + 0.065);
   }
 
-  function playMetronomeClick(level = 1, soundOverride = null, volume = 0.9) {
-    const ctx = ensureAudioCtx();
+  async function playMetronomeClick(level = 1, soundOverride = null, volume = 0.9) {
+    const ctx = await ensureAudioCtxReady();
     if (!ctx) return;
-    loadDefaultWavs();
-    scheduleClickAt(ctx, ctx.currentTime + 0.005, level, soundOverride || getSavedMetroSound(), volume);
+    const snd = soundOverride || getSavedMetroSound();
+    if (snd === 'studio' && !wavBuffers.up) await loadDefaultWavs();
+    scheduleClickAt(ctx, ctx.currentTime + 0.012, level, snd, volume);
   }
 
   // ═══════════════════════════════════════════════════════
@@ -456,17 +481,21 @@
     }
   }
 
-  function startStudioMetronome() {
-    const ctx = ensureAudioCtx();
-    if (!ctx) return;
-    loadDefaultWavs();
+  async function startStudioMetronome() {
     metroState.running = true;
+    updateMetroPlayBtn();
+    const ctx = await ensureAudioCtxReady();
+    if (!ctx || !metroState.running) return;
+    if (metroState.sound === 'studio' && !wavBuffers.up) {
+      await loadDefaultWavs();
+      if (!metroState.running) return;
+    }
     metroStepIdx = 0;
     metroState.barCount = 0;
     metroNextNoteTime = ctx.currentTime + 0.05;
     if (metroSchedulerTimer) clearInterval(metroSchedulerTimer);
     metroSchedulerTimer = setInterval(metroScheduler, 22);
-    updateMetroPlayBtn();
+    metroScheduler();
   }
 
   function stopStudioMetronome() {
@@ -554,12 +583,12 @@
     return `${s.name}: ${s.count} click${s.count > 1 ? 's' : ''} per beat. ${extra}`;
   }
 
-  function previewSubdivision() {
-    const ctx = ensureAudioCtx();
+  async function previewSubdivision() {
+    const ctx = await ensureAudioCtxReady();
     if (!ctx) return;
-    loadDefaultWavs();
+    if (metroState.sound === 'studio' && !wavBuffers.up) await loadDefaultWavs();
     const subs = getSubdivCount();
-    let t = ctx.currentTime + 0.05;
+    let t = ctx.currentTime + 0.03;
     for (let i = 0; i < subs; i++) {
       scheduleClickAt(ctx, t, i === 0 ? 3 : 0.5, metroState.sound, metroState.volume);
       t += getStepDurationSec(i);

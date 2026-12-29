@@ -1137,15 +1137,17 @@
   }
 
   function addChordOnlyLine() {
+    hideChordPopup(false);
     pushUndo();
     const pos = getInsertPosition();
-    // Start EMPTY — if user closes popup without adding a chord, row is auto-removed!
+    // Insert empty draft row, render FIRST, THEN mark as draft so renderEditor() doesn't delete it!
     song.lines.splice(pos, 0, { type: 'chords', text: '', chords: [], repeat: '', note: '' });
     cursorIdx = pos;
-    pendingDraftChordIdx = pos;
     renderEditor();
+    pendingDraftChordIdx = pos;
     requestAnimationFrame(() => {
       const btn = document.querySelector(`.btn-add-prog-chord[data-idx="${pos}"]`);
+      btn?.closest('.editor-line')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       if (btn) showChordPopup(pos, 0, null, true, btn);
     });
   }
@@ -4831,7 +4833,7 @@
       });
     });
     document.addEventListener('mousedown', e => {
-      if (el.chordPopup.classList.contains('open') && !e.target.closest('#chord-popup, .chord-badge, .chord-lane, .chord-chip-pill, .btn-add-prog-chord')) {
+      if (el.chordPopup.classList.contains('open') && !e.target.closest('#chord-popup, .chord-badge, .chord-lane, .chord-chip-pill, .btn-add-prog-chord, #btn-add-chords, #empty-btn-chords')) {
         hideChordPopup(true);
       }
     });
@@ -5051,31 +5053,64 @@
       toast(`Added "${name}"`, 'success');
     });
 
-    // Swipe down to refresh, on the home tabs and setlist pages (never mid-performance or mid-edit).
-    // The page itself can't scroll, so the browser's own pull-to-refresh never fires.
-    const REFRESH_PULL_PX = 90;
+    // Pull-to-refresh ONLY on Songs / Setlists / Setlist detail, and never right after scrolling up to the top
+    const REFRESH_PULL_PX = 155;
     let pull = null;
-    const endPull = (refresh) => {
-      const ready = el.ptrIndicator?.classList.contains('active');
-      pull = null;
-      el.ptrIndicator?.classList.remove('active');
-      if (ready && refresh) {
-        toast('Refreshing…', 'info');
-        setTimeout(() => location.reload(), 200);
+    let lastScrollTs = 0;
+    const markScroll = () => { lastScrollTs = Date.now(); };
+    el.homeMain?.addEventListener('scroll', markScroll, { passive: true });
+    document.querySelector('.setlist-main')?.addEventListener('scroll', markScroll, { passive: true });
+
+    const resetPtr = () => {
+      if (el.ptrIndicator) {
+        el.ptrIndicator.classList.remove('active');
+        el.ptrIndicator.style.transform = '';
+        el.ptrIndicator.style.opacity = '';
       }
     };
+    const endPull = (refresh) => {
+      const ready = !!el.ptrIndicator?.classList.contains('active');
+      pull = null;
+      resetPtr();
+      if (ready && refresh) {
+        toast('Refreshing…', 'info');
+        setTimeout(() => location.reload(), 180);
+      }
+    };
+    const canPullScreen = () =>
+      (currentScreen === 'home' && (activeHomeTab === 'songs' || activeHomeTab === 'setlists')) ||
+      currentScreen === 'setlist';
+
     document.addEventListener('touchstart', e => {
       pull = null;
-      if (e.touches.length !== 1 || (currentScreen !== 'home' && currentScreen !== 'setlist')) return;
-      if (e.target.closest('.modal-overlay, input, select, textarea, .home-sidebar, .setlist-item-grip')) return;
-      const scroller = currentScreen === 'home' ? el.homeMain : el.setlistSongList.closest('.setlist-main');
-      if (scroller && scroller.scrollTop <= 0) pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, scroller };
+      if (e.touches.length !== 1 || !canPullScreen()) return;
+      if (Date.now() - lastScrollTs < 650) return; // user just momentum-scrolled up to the top
+      if (e.target.closest('.modal-overlay, button, a, input, select, textarea, .home-sidebar, .setlist-item-grip, .songs-filter-bar, .home-topbar')) return;
+      const scroller = currentScreen === 'home' ? el.homeMain : el.setlistSongList?.closest('.setlist-main');
+      if (!scroller || scroller.scrollTop > 1) return;
+      // Ensure no nested scrollable element under the finger is scrolled down
+      let node = e.target;
+      while (node && node !== scroller) {
+        if (node.scrollTop > 0) return;
+        node = node.parentElement;
+      }
+      pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, scroller };
     }, { passive: true });
     document.addEventListener('touchmove', e => {
       if (!pull) return;
+      if (!canPullScreen() || pull.scroller.scrollTop > 1) { pull = null; resetPtr(); return; }
       const dx = e.touches[0].clientX - pull.x;
       const dy = e.touches[0].clientY - pull.y;
-      el.ptrIndicator?.classList.toggle('active', dy > REFRESH_PULL_PX && dy > Math.abs(dx) * 2 && pull.scroller.scrollTop <= 0);
+      if (dy < -8) { pull = null; resetPtr(); return; }
+      const isPullDown = dy > 24 && dy > Math.abs(dx) * 2.5;
+      if (isPullDown && el.ptrIndicator) {
+        const progress = Math.min(1, dy / REFRESH_PULL_PX);
+        el.ptrIndicator.style.opacity = String(progress);
+        el.ptrIndicator.style.transform = `translateX(-50%) translateY(${Math.round(progress * 64 - 50)}px)`;
+        el.ptrIndicator.classList.toggle('active', dy >= REFRESH_PULL_PX);
+      } else {
+        resetPtr();
+      }
     }, { passive: true });
     document.addEventListener('touchend', () => endPull(true), { passive: true });
     document.addEventListener('touchcancel', () => endPull(false), { passive: true });
