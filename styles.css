@@ -4408,3 +4408,125 @@ body:not(.admin-unlocked) #home-screen[data-active-tab="songs"] #btn-home-new { 
   .selection-bar .btn { padding: 0 6px; font-size: 0.74rem; white-space: nowrap; }
   .selection-bar .sel-count { font-size: 0.72rem; white-space: nowrap; }
 }
+
+
+/* ═══════════════════════════════════════════════════════
+   TOGGLE SWITCH FIX · LARGE IMPORT MODAL · TIME SIGNATURE
+   ═══════════════════════════════════════════════════════ */
+.form-group label.toggle-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.toggle-switch .slider {
+  display: inline-block;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.toggle-switch .slider::before {
+  width: 16px;
+  height: 16px;
+  left: 2px;
+  top: 2px;
+}
+.toggle-switch input:checked + .slider::before {
+  transform: translateX(16px);
+}
+
+/* Larger Import Modal with Live Side-by-Side Preview */
+.modal.modal-import-lg {
+  max-width: min(1040px, 95vw);
+  width: 95vw;
+  max-height: 92vh;
+}
+.modal-import-lg .pdf-lines-preview {
+  max-height: clamp(280px, 44vh, 500px);
+}
+.import-text-split {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+.import-text-col, .import-preview-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.modal-import-lg #import-textarea {
+  height: clamp(320px, 48vh, 520px);
+  font-size: 0.86rem;
+  line-height: 1.6;
+  resize: vertical;
+}
+.import-preview-head {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.text-import-preview {
+  height: clamp(320px, 48vh, 520px);
+  max-height: clamp(320px, 48vh, 520px);
+  margin: 0;
+  flex: 1;
+}
+.import-preview-empty {
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  text-align: center;
+  padding: 40px 16px;
+}
+
+@media (max-width: 820px) {
+  .modal.modal-import-lg { width: 96vw; max-width: 96vw; }
+  .import-text-split { grid-template-columns: 1fr; }
+  .modal-import-lg #import-textarea { height: 220px; }
+  .text-import-preview { height: 220px; max-height: 220px; }
+}
+
+/* Quick Bar Time Signature Input & Songs Table Badge */
+.quick-ts-wrap {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  transition: border-color var(--t-fast);
+}
+.quick-ts-wrap:focus-within { border-color: var(--border-focus); }
+.quick-ts-wrap input {
+  width: 48px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+}
+.song-ts-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}

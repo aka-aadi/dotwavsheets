@@ -32,9 +32,24 @@
   <link rel="apple-touch-icon" href="logo.png?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css?v=20261229y">
+  <link rel="stylesheet" href="styles.css?v=20261229z">
 </head>
 <body>
+  <datalist id="time-sig-presets">
+    <option value="4/4"></option>
+    <option value="3/4"></option>
+    <option value="2/4"></option>
+    <option value="6/8"></option>
+    <option value="7/8"></option>
+    <option value="5/4"></option>
+    <option value="5/8"></option>
+    <option value="9/8"></option>
+    <option value="12/8"></option>
+    <option value="2/2"></option>
+    <option value="6/4"></option>
+    <option value="11/8"></option>
+    <option value="7/16"></option>
+  </datalist>
   <script>
     // Reloading on an inner page: keep Songs from flashing before that page is restored
     if (location.hash.length > 1) document.documentElement.classList.add('booting');
@@ -610,6 +625,9 @@
           <input type="number" id="quick-tempo" min="20" max="300" value="120" aria-label="Tempo BPM">
           <span>BPM</span>
         </div>
+        <div class="quick-ts-wrap" title="Time Signature">
+          <input type="text" id="quick-time-sig" list="time-sig-presets" placeholder="4/4" maxlength="10" autocomplete="off" aria-label="Time Signature">
+        </div>
         <select id="quick-capo" class="select-ctrl compact hide-xs" aria-label="Capo">
           <option value="0">Capo 0</option><option value="1">Capo 1</option><option value="2">Capo 2</option><option value="3">Capo 3</option>
           <option value="4">Capo 4</option><option value="5">Capo 5</option><option value="6">Capo 6</option><option value="7">Capo 7</option>
@@ -763,9 +781,12 @@
             <div class="form-group"><label for="input-tempo">Tempo</label>
               <div class="tempo-input-wrap"><input type="number" id="input-tempo" min="20" max="300" value="120" step="1"><span class="tempo-unit">BPM</span></div>
             </div>
-            <div class="form-group"><label for="input-capo">Capo</label>
-              <select id="input-capo"><option value="0">No Capo</option><option value="1">Capo 1</option><option value="2">Capo 2</option><option value="3">Capo 3</option><option value="4">Capo 4</option><option value="5">Capo 5</option><option value="6">Capo 6</option><option value="7">Capo 7</option><option value="8">Capo 8</option><option value="9">Capo 9</option></select>
+            <div class="form-group"><label for="input-time-sig">Time Sig</label>
+              <input type="text" id="input-time-sig" list="time-sig-presets" placeholder="4/4" maxlength="10" autocomplete="off">
             </div>
+          </div>
+          <div class="form-group"><label for="input-capo">Capo</label>
+            <select id="input-capo"><option value="0">No Capo</option><option value="1">Capo 1</option><option value="2">Capo 2</option><option value="3">Capo 3</option><option value="4">Capo 4</option><option value="5">Capo 5</option><option value="6">Capo 6</option><option value="7">Capo 7</option><option value="8">Capo 8</option><option value="9">Capo 9</option></select>
           </div>
         </div>
 
@@ -815,32 +836,32 @@
 
   <!-- ══════════════════ MODALS ══════════════════ -->
 
-  <!-- UNIFIED IMPORT MODAL (PDF Upload + Smart Text Paste) -->
+  <!-- UNIFIED IMPORT MODAL (Universal File Upload + Smart Text Paste) -->
   <div class="modal-overlay" id="import-modal">
-    <div class="modal modal-wide">
+    <div class="modal modal-wide modal-import-lg">
       <div class="modal-header">
         <div>
           <h2>Import Chord Sheet</h2>
-          <p class="modal-subtitle">Upload a PDF (e.g. Moises / chord sheets) or paste chords &amp; lyrics</p>
+          <p class="modal-subtitle">Upload any chord sheet (PDF, TXT, ChordPro, HTML, DOCX, JSON) or paste from any website</p>
         </div>
         <button type="button" class="modal-close" id="btn-import-close">&times;</button>
       </div>
 
       <div class="modal-tabs">
-        <button type="button" class="modal-tab active" data-import-tab="pdf" id="import-tab-pdf">Upload PDF</button>
+        <button type="button" class="modal-tab active" data-import-tab="pdf" id="import-tab-pdf">Upload File</button>
         <button type="button" class="modal-tab" data-import-tab="text" id="import-tab-text">Paste Chords / Lyrics</button>
       </div>
 
       <div class="modal-body">
-        <!-- PDF TAB -->
+        <!-- FILE TAB -->
         <div id="import-pane-pdf">
-          <div class="pdf-dropzone" id="pdf-dropzone" tabindex="0" role="button" aria-label="Upload PDF file">
-            <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" hidden>
+          <div class="pdf-dropzone" id="pdf-dropzone" tabindex="0" role="button" aria-label="Upload chord sheet file">
+            <input type="file" id="pdf-file-input" accept=".pdf,.txt,.cho,.chopro,.chordpro,.crd,.pro,.onsong,.tab,.md,.html,.htm,.json,.docx,application/pdf,text/plain,text/html,application/json" hidden>
             <div class="pdf-dropzone-icon">
               <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 12 15 15"/></svg>
             </div>
-            <p class="pdf-dz-title">Drop a PDF file here, or <span>browse</span></p>
-            <p class="pdf-dz-sub">Supports Moises exports, multi-page chord sheets, chords-above-lyrics, and intro progressions</p>
+            <p class="pdf-dz-title">Drop any chord sheet file here, or <span>browse</span></p>
+            <p class="pdf-dz-sub">Supports PDF (Moises, ChordZone), TXT, ChordPro (.cho/.crd), OnSong, HTML, DOCX, Markdown &amp; JSON</p>
           </div>
 
           <div id="pdf-parse-status" class="pdf-status hidden"></div>
@@ -875,6 +896,10 @@
                 <label for="pdf-meta-tempo">Tempo</label>
                 <input type="number" id="pdf-meta-tempo" value="120" min="20" max="300">
               </div>
+              <div class="form-group">
+                <label for="pdf-meta-time-sig">Time Sig</label>
+                <input type="text" id="pdf-meta-time-sig" list="time-sig-presets" placeholder="4/4" maxlength="10">
+              </div>
             </div>
             <div class="pdf-stats-bar" id="pdf-stats-bar"></div>
             <div class="pdf-lines-preview" id="pdf-lines-preview"></div>
@@ -883,9 +908,12 @@
 
         <!-- TEXT TAB -->
         <div id="import-pane-text" class="hidden">
-          <p class="modal-desc">Paste chords above lyrics, standalone intro progressions (<code>Dm F A# C x4</code>), section headers (<code>VERSE</code>, <code>CHORUS</code>), or <code>[Chord]</code> notation. Alignment is preserved automatically.</p>
-          <textarea id="import-textarea" spellcheck="false" placeholder="While My Guitar Gently Weeps
+          <p class="modal-desc">Paste from <strong>ChordZone</strong> (inline chords like <code>MazhFayDme</code>), Ultimate Guitar, ChordPro (<code>{key: F}</code>, <code>{time: 3/4}</code>), chords-above-lyrics, intro progressions (<code>Dm. Bb Gm Am x6</code>), or <code>[Chord]</code> notation.</p>
+          <div class="import-text-split">
+            <div class="import-text-col">
+              <textarea id="import-textarea" spellcheck="false" placeholder="While My Guitar Gently Weeps
 Key: A minor
+Time Signature: 4/4
 
 INTRO
 Am   G   D   E   x2
@@ -895,6 +923,14 @@ Am      Am7       D          Dm Dsus4
 I look at you all see the love there that's sleeping
 Am      G        C   E
 While my guitar gently weeps"></textarea>
+            </div>
+            <div class="import-preview-col">
+              <div class="import-preview-head">Live Parsed Preview</div>
+              <div id="text-import-preview" class="pdf-lines-preview text-import-preview">
+                <div class="import-preview-empty">Start typing or paste chords to see the parsed sheet here.</div>
+              </div>
+            </div>
+          </div>
           <div class="import-detect-hint" id="import-detect-hint"></div>
         </div>
       </div>
@@ -1352,9 +1388,9 @@ While my guitar gently weeps"></textarea>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
   </div>
 
-  <script src="theory-instruments.js?v=20261229y"></script>
-  <script src="importer.js?v=20261229y"></script>
-  <script src="studio-tools.js?v=20261229y"></script>
-  <script src="app.js?v=20261229y"></script>
+  <script src="theory-instruments.js?v=20261229z"></script>
+  <script src="importer.js?v=20261229z"></script>
+  <script src="studio-tools.js?v=20261229z"></script>
+  <script src="app.js?v=20261229z"></script>
 </body>
 </html>

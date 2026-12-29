@@ -6,7 +6,9 @@
 (function (rootScope) {
   'use strict';
 
-  const CHORD_TOKEN_RE = /^(?:[A-G][#b♯♭]?(?:maj|min|m|M|dim|aug|sus|add)?(?:2|4|5|6|7|9|11|13)?(?:th)?(?:(?:maj|min|m|dim|aug|sus|add|#|\+|b|-)?(?:2|4|5|6|7|9|11|13))*(?:\/[A-G][#b♯♭]?)?|N\.?C\.?)$/;
+  const CHORD_TOKEN_RE = /^(?:[A-G][#b♯♭]?(?:maj|min|m|M|dim|aug|sus|add)?(?:2|4|5|6|7|9|11|13)?(?:th)?(?:(?:maj|min|m|dim|aug|sus|add|#|\+|b|-)?(?:2|4|5|6|7|9|11|13))*(?:\/[A-G][#b♯♭]?m?)?|N\.?C\.?)$/;
+  const EMBED_CHORD_CORE_SRC = '(?:(?:[ABDEG][#b♯♭]|[CF][#♯]|[A-G])(?:maj(?:7|9|11|13)?|min(?:7|9|11|13)?|dim7?|aug|sus[24]?|add(?:2|4|9|11)|m(?:aj7|7|9|11|6)?|M7|11|13|[245679])?(?:\\/[A-G][#b♯♭]?m?)?)';
+  const COMMON_AM_EM_WORDS = /^(?:am|em)(?:azing|ong|ongst|erica|erican|ount|bition|use|used|using|ple|end|ateur|bulance|nesia|nesty|ber|bass|mail|pty|brace|otion|pire|ploy|erge|it|pathy|erald|power|phas)/i;
   const REPEAT_TOKEN_RE = /^(?:\(?\[?(?:[x×]\s*(\d+)|(\d+)\s*[x×])\]?\)?)$/i;
   const BAR_TOKEN_RE = /^(?:\|\|?|:?\|:?|\/|-|–|—|\.\.\.|\.)$/;
   const SECTION_KW = [
@@ -22,9 +24,16 @@
     'i'
   );
 
+  function cleanChordToken(t) {
+    let s = (t || '').trim().replace(/^[(|[|:]+|[)|:\s,;]+$/g, '');
+    // Strip trailing dot unless token is N.C.
+    if (!/^N\.?C\.?$/i.test(s)) s = s.replace(/\.+$/g, '');
+    return s;
+  }
+
   function isChordToken(t) {
     if (!t) return false;
-    const clean = t.trim().replace(/^[(]+|[),]+$/g, '');
+    const clean = cleanChordToken(t);
     if (!clean) return false;
     return CHORD_TOKEN_RE.test(clean);
   }
@@ -94,7 +103,7 @@
     const sorted = [...chords].sort((a, b) => a.pos - b.pos);
     const out = [];
     for (const c of sorted) {
-      const name = c.name.trim().replace(/^[(]+|[),]+$/g, '');
+      const name = cleanChordToken(c.name);
       if (!name) continue;
       let pos = Math.max(0, Math.round(c.pos));
       if (out.length > 0) {
@@ -107,10 +116,52 @@
     return out;
   }
 
+  function parseChordProDirective(trimmed) {
+    const m = trimmed.match(/^\{\s*([a-zA-Z_]+)(?:\s*:\s*([^}]*))?\s*\}$/);
+    if (!m) return null;
+    const cmd = m[1].toLowerCase();
+    const val = (m[2] || '').trim();
+    if (cmd === 'title' || cmd === 't') return { kind: 'meta', meta: { title: val } };
+    if (cmd === 'artist' || cmd === 'a' || cmd === 'subtitle' || cmd === 'st') return { kind: 'meta', meta: { artist: val } };
+    if (cmd === 'key' || cmd === 'k') {
+      const km = val.match(/^([A-G][#b♯♭]?)(?:\s*(major|minor|maj|min|m))?\b/i);
+      if (km) {
+        return {
+          kind: 'meta',
+          meta: {
+            key: km[1].charAt(0).toUpperCase() + km[1].slice(1).replace('♯', '#').replace('♭', 'b'),
+            keyMode: km[2] && (/m(in)?$/i.test(km[2]) || km[2].toLowerCase() === 'minor') ? 'minor' : 'major'
+          }
+        };
+      }
+      return { kind: 'skip' };
+    }
+    if (cmd === 'tempo') {
+      const t = parseInt(val, 10);
+      return (t >= 20 && t <= 300) ? { kind: 'meta', meta: { tempo: t } } : { kind: 'skip' };
+    }
+    if (cmd === 'time' || cmd === 'timesig' || cmd === 'meter') {
+      const tm = val.match(/(\d{1,2}\s*\/\s*\d{1,2})/);
+      return tm ? { kind: 'meta', meta: { timeSignature: tm[1].replace(/\s+/g, '') } } : { kind: 'skip' };
+    }
+    if (cmd === 'capo') {
+      const c = parseInt(val, 10);
+      return (c >= 0 && c <= 12) ? { kind: 'meta', meta: { capo: c } } : { kind: 'skip' };
+    }
+    if (cmd === 'comment' || cmd === 'c' || cmd === 'cb' || cmd === 'ci') {
+      return val ? { kind: 'section', text: cleanSectionName(val) } : { kind: 'skip' };
+    }
+    if (cmd === 'soc' || cmd === 'start_of_chorus') return { kind: 'section', text: val || 'CHORUS' };
+    if (cmd === 'sov' || cmd === 'start_of_verse') return { kind: 'section', text: val || 'VERSE' };
+    if (cmd === 'sob' || cmd === 'start_of_bridge') return { kind: 'section', text: val || 'BRIDGE' };
+    if (cmd === 'eoc' || cmd === 'eov' || cmd === 'eob' || /^end_of_/.test(cmd)) return { kind: 'skip' };
+    return { kind: 'skip' };
+  }
+
   function parseMetaLine(trimmed) {
     const out = {};
-    // Key / Scale
-    const keyMatch = trimmed.match(/^(?:key|scale)\s*[:=-]\s*([A-G][#b♯♭]?)(?:\s*(major|minor|maj|min|m))?\b/i);
+    // Key / Scale (supports "Original Key: F Major")
+    const keyMatch = trimmed.match(/^(?:original\s+)?(?:key|scale)\s*[:=-]\s*([A-G][#b♯♭]?)(?:\s*(major|minor|maj|min|m))?\b/i);
     if (keyMatch) {
       out.key = keyMatch[1].charAt(0).toUpperCase() + keyMatch[1].slice(1).replace('♯', '#').replace('♭', 'b');
       if (keyMatch[2]) {
@@ -119,11 +170,16 @@
         out.keyMode = 'major';
       }
     }
+    // Time Signature
+    const tsMatch = trimmed.match(/^(?:time\s*signature|time\s*sig|time|meter)\s*[:=-]\s*(\d{1,2}\s*\/\s*\d{1,2})\b/i);
+    if (tsMatch) {
+      out.timeSignature = tsMatch[1].replace(/\s+/g, '');
+    }
     // Tempo / BPM
     const tempoMatch = trimmed.match(/^(?:tempo|bpm)\s*[:=-]\s*(\d{2,3})(?:\s*bpm)?\b/i) || trimmed.match(/\b(\d{2,3})\s*bpm\b/i);
     if (tempoMatch) {
       const t = parseInt(tempoMatch[1], 10);
-      if (t >= 30 && t <= 300) out.tempo = t;
+      if (t >= 20 && t <= 300) out.tempo = t;
     }
     // Capo
     const capoMatch = trimmed.match(/\bcapo\s*[:=-]?\s*(\d{1,2})(?:st|nd|rd|th)?\b/i);
@@ -131,8 +187,11 @@
       const c = parseInt(capoMatch[1], 10);
       if (c >= 0 && c <= 12) out.capo = c;
     }
+    // Title / Song
+    const titleMatch = trimmed.match(/^(?:title|song)\s*[:=-]\s*(.+)$/i);
+    if (titleMatch) out.title = titleMatch[1].trim();
     // Only treat the line as pure metadata if it begins with a metadata label
-    if (/^(?:key|scale|tempo|bpm|capo|tuning|artist|composer|singer|album|chords\s+by)\s*[:=-]/i.test(trimmed)) {
+    if (/^(?:original\s+key|key|scale|time\s*signature|time\s*sig|time|meter|tempo|bpm|capo|tuning|artist|composer|singer|album|chords\s+by|suggested\s+strumming|strumming(?:\s+pattern)?|title|song)\s*[:=-]/i.test(trimmed)) {
       const artistMatch = trimmed.match(/^(?:artist|composer|singer|by)\s*[:=-]\s*(.+)$/i);
       if (artistMatch) out.artist = artistMatch[1].trim();
       return { isMeta: true, meta: out };
@@ -163,7 +222,7 @@
     let m;
     while ((m = re.exec(line)) !== null) {
       if (isChordToken(m[1])) {
-        const clean = m[1].replace(/^[(]+|[),]+$/g, '');
+        const clean = cleanChordToken(m[1]);
         chords.push({ pos: Math.max(0, m.index - commonIndent), name: clean });
       }
     }
@@ -177,7 +236,167 @@
     if (/^page\s+\d+(\s*(\/|of)\s*\d+)?$/i.test(t)) return true;
     if (/^\d+\s*\/\s*\d+$/.test(t)) return true;
     if (/^https?:\/\/\S+$/i.test(t)) return true;
+    if (/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:org|com|net|in|co|io|app|info|me|ai)$/i.test(t)) return true;
+    if (/^[.\-–—\s|•·]+$/.test(t)) return true;
     return false;
+  }
+
+  // Detects inline fused chords pasted from sites like ChordZone.org
+  // e.g. "MazhFayDme thoGmomazhaAmye", "PDmeythiraBbngunno", "F/AmNee arinjo Dmnee"
+  function parseEmbeddedInlineLine(line, docHasEmbedded = false) {
+    const s = (line || '').replace(/\s+$/, '');
+    if (!s.trim()) return null;
+    if (isChordLine(s) || isSectionHeader(s) || /\[[^\]]+\]/.test(s)) return null;
+
+    const re = new RegExp(EMBED_CHORD_CORE_SRC, 'g');
+    const hits = [];
+    let m;
+    while ((m = re.exec(s)) !== null) {
+      const tok = m[0];
+      const idx = m.index;
+      const end = idx + tok.length;
+      const prev = idx > 0 ? s[idx - 1] : '';
+      const prev2 = idx > 1 ? s[idx - 2] : '';
+      const next = end < s.length ? s[end] : '';
+      const qualified = tok.length > 1;
+      const isStrongQual = tok.length > 2 || /[#b♯♭/\d]/.test(tok) || /^(?:Dm|Fm|Gm|Cm|Bm)$/.test(tok);
+
+      // Avoid consuming common prefixes like "McDonald" when isolated
+      if (!qualified && prev === 'c' && prev2 === 'M') continue;
+
+      let ok = false;
+      // 1) Embedded after lowercase letter (e.g. "MazhFayDme", "nirayeAm")
+      if (prev && /[a-z]/.test(prev)) {
+        if (qualified) {
+          ok = true;
+        } else if (!next || /[a-z\s.,!?'"’)-]/.test(next)) {
+          ok = true;
+        }
+      }
+      // 2) At start of word immediately before uppercase (e.g. "GmKanduvo", "F/AmNee")
+      else if ((!prev || /\s/.test(prev)) && qualified && next && /[A-Z]/.test(next)) {
+        ok = true;
+      }
+      // 3) After single initial capital letter of a word (e.g. "PDmeythira", "PGmeeli")
+      else if (prev && /[A-Z]/.test(prev) && (idx === 1 || /\s/.test(prev2)) && qualified && next && /[a-z]/.test(next)) {
+        ok = true;
+      }
+      // 4) At start of word before lowercase (e.g. "Dmnee") — only strong qualifiers or when document is known inline-chord
+      else if ((!prev || /\s/.test(prev)) && qualified && next && /[a-z]/.test(next)) {
+        const wordAfter = s.slice(idx).match(/^[A-Za-z]+/)?.[0] || '';
+        if (isStrongQual) ok = true;
+        else if (docHasEmbedded && !COMMON_AM_EM_WORDS.test(wordAfter)) ok = true;
+      }
+      // 5) Standalone trailing chord token preceded by whitespace (e.g. "... pooGmnkulire Am")
+      else if (prev && /\s/.test(prev) && (!next || /^\s+$/.test(s.slice(end)))) {
+        if (isChordToken(tok) && (hits.length > 0 || (docHasEmbedded && (qualified || /^[A-G]$/.test(tok))))) {
+          ok = true;
+        }
+      }
+
+      if (ok) {
+        hits.push({ start: idx, end, name: tok, qualified });
+        re.lastIndex = end;
+      }
+    }
+
+    if (!hits.length) return null;
+    const qualifiedCount = hits.filter(h => h.qualified).length;
+    if (!(hits.length >= 2 || qualifiedCount >= 1 || docHasEmbedded)) return null;
+
+    // Extra safety: if only 1 hit and no docHasEmbedded, require it to be clearly fused (not a normal capitalized word like "Amazing" or "Empty")
+    if (!docHasEmbedded && hits.length === 1) {
+      const h = hits[0];
+      const prev = h.start > 0 ? s[h.start - 1] : '';
+      const next = h.end < s.length ? s[h.end] : '';
+      if ((!prev || /\s/.test(prev)) && /[a-z]/.test(next) && COMMON_AM_EM_WORDS.test(s.slice(h.start))) {
+        return null;
+      }
+    }
+
+    let plain = '';
+    const chords = [];
+    let cursor = 0;
+    for (let k = 0; k < hits.length; k++) {
+      const h = hits[k];
+      let chunk = s.slice(cursor, h.start);
+      const isTrailing = h.end === s.trimEnd().length && h.start > 0 && /\s/.test(s[h.start - 1]);
+      if (isTrailing && k === hits.length - 1) {
+        chunk = chunk.replace(/\s+$/, '');
+      }
+      plain += chunk;
+      chords.push({ pos: plain.length, name: cleanChordToken(h.name) });
+      cursor = h.end;
+    }
+    plain += s.slice(cursor);
+    plain = plain.trimEnd();
+    return { text: plain, chords: enforceChordSpacing(chords) };
+  }
+
+  // Converts pasted or uploaded HTML (e.g. ChordZone, Ultimate Guitar, rich web pages)
+  // into [Chord] bracket text when inline chord elements are found.
+  function parseHtmlToChordText(html) {
+    if (!html || typeof DOMParser === 'undefined') return null;
+    if (!/<[a-z][\s\S]*>/i.test(html)) return null;
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(html, 'text/html');
+    } catch (_) {
+      return null;
+    }
+    const body = doc.body;
+    if (!body) return null;
+
+    // Remove script/style/nav junk
+    body.querySelectorAll('script, style, noscript, svg').forEach(n => n.remove());
+
+    let foundChordNodes = 0;
+    const isLikelyChordEl = (el) => {
+      const tag = (el.tagName || '').toLowerCase();
+      if (el.children.length > 0) return false;
+      const txt = (el.textContent || '').trim();
+      if (!txt || txt.length > 14 || !isChordToken(txt)) return false;
+      if (el.hasAttribute('data-chord') || el.hasAttribute('data-name')) return true;
+      const cls = String(el.className || '').toLowerCase();
+      if (/(?:^|[\s_-])(chord|ch|c|chd|chord-name)(?:$|[\s_-])/.test(cls)) return true;
+      if (tag === 'sup' || tag === 'b' || tag === 'strong') return true;
+      if (tag === 'span') {
+        const parent = el.parentElement;
+        if (parent && parent.textContent.trim().length > txt.length) return true;
+      }
+      return false;
+    };
+
+    const BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'TR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'PRE', 'BLOCKQUOTE', 'SECTION', 'ARTICLE']);
+    const lines = [];
+    let cur = '';
+    const flush = () => {
+      lines.push(cur.replace(/\u00a0/g, ' ').replace(/\s+$/, ''));
+      cur = '';
+    };
+    const walk = (node) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        cur += node.nodeValue || '';
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node.tagName === 'BR') { flush(); return; }
+      if (isLikelyChordEl(node)) {
+        const tok = cleanChordToken(node.textContent || '');
+        cur += `[${tok}]`;
+        foundChordNodes++;
+        return;
+      }
+      const isBlock = BLOCK_TAGS.has(node.tagName);
+      if (isBlock && cur.trim()) flush();
+      for (const child of node.childNodes) walk(child);
+      if (isBlock) flush();
+    };
+    walk(body);
+    if (cur.trim()) flush();
+    if (foundChordNodes < 2) return null;
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   // ═══════════════════════════════════════════════════════
@@ -185,11 +404,23 @@
   // ═══════════════════════════════════════════════════════
   function parseChordSheetText(rawText) {
     const rawLines = (rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\t/g, '    ').split('\n');
-    const result = { title: '', artist: '', key: '', keyMode: '', tempo: null, capo: null, lines: [], format: 'plain' };
+    const result = { title: '', artist: '', key: '', keyMode: '', tempo: null, timeSignature: '', capo: null, lines: [], format: 'plain' };
     let sawChordAbove = false;
     let sawBracket = false;
     let sawChordOnly = false;
+    let sawInline = false;
     let headerPhase = true;
+
+    // Pre-scan for embedded inline chords (e.g. ChordZone copy/paste)
+    let embedDetectLines = 0;
+    for (const rl of rawLines) {
+      const tr = rl.trim();
+      if (!tr || isWatermarkLine(tr) || isChordLine(tr) || isSectionHeader(tr) || /\[[^\]]+\]/.test(tr)) continue;
+      if (parseMetaLine(tr).isMeta || parseChordProDirective(tr)) continue;
+      const probe = parseEmbeddedInlineLine(tr, false);
+      if (probe && probe.chords.length >= 1) embedDetectLines++;
+    }
+    const docHasEmbedded = embedDetectLines >= 2;
     let i = 0;
 
     // Optional short title at very top when followed by chord line or metadata
@@ -239,12 +470,32 @@
         continue;
       }
 
-      if (headerPhase) {
+      // ChordPro brace directives ({title: ...}, {key: ...}, {time: 6/8}, {soc}, etc.)
+      const cp = parseChordProDirective(trimmed);
+      if (cp) {
+        if (cp.kind === 'meta') {
+          if (cp.meta.title && !result.title) result.title = cp.meta.title;
+          if (cp.meta.artist && !result.artist) result.artist = cp.meta.artist;
+          if (cp.meta.key) result.key = cp.meta.key;
+          if (cp.meta.keyMode) result.keyMode = cp.meta.keyMode;
+          if (cp.meta.tempo) result.tempo = cp.meta.tempo;
+          if (cp.meta.timeSignature) result.timeSignature = cp.meta.timeSignature;
+          if (cp.meta.capo !== undefined) result.capo = cp.meta.capo;
+        } else if (cp.kind === 'section') {
+          result.lines.push({ type: 'section', text: cp.text, chords: [] });
+        }
+        i++;
+        continue;
+      }
+
+      if (headerPhase || parseMetaLine(trimmed).isMeta) {
         const metaInfo = parseMetaLine(trimmed);
         if (metaInfo.isMeta) {
+          if (metaInfo.meta.title && !result.title) result.title = metaInfo.meta.title;
           if (metaInfo.meta.key) result.key = metaInfo.meta.key;
           if (metaInfo.meta.keyMode) result.keyMode = metaInfo.meta.keyMode;
           if (metaInfo.meta.tempo) result.tempo = metaInfo.meta.tempo;
+          if (metaInfo.meta.timeSignature) result.timeSignature = metaInfo.meta.timeSignature;
           if (metaInfo.meta.capo !== undefined) result.capo = metaInfo.meta.capo;
           if (metaInfo.meta.artist && !result.artist) result.artist = metaInfo.meta.artist;
           i++;
@@ -300,6 +551,15 @@
         }
       }
 
+      // Check embedded inline chords (e.g. ChordZone "MazhFayDme thoGmomazhaAmye")
+      const embedded = parseEmbeddedInlineLine(trimmed, docHasEmbedded);
+      if (embedded && embedded.chords.length > 0) {
+        result.lines.push({ type: 'lyric', text: embedded.text, chords: embedded.chords });
+        sawInline = true;
+        i++;
+        continue;
+      }
+
       result.lines.push({ type: 'lyric', text: rawLine.trimEnd(), chords: [] });
       i++;
     }
@@ -314,9 +574,20 @@
       result.lines.unshift({ type: 'section', text: 'INTRO', chords: [] });
     }
 
-    if (sawChordAbove) result.format = 'chords-above-lyrics';
+    if (sawInline && !sawChordAbove && !sawBracket) result.format = 'inline-chords';
+    else if (sawChordAbove) result.format = 'chords-above-lyrics';
     else if (sawBracket) result.format = 'bracket-chords';
     else if (sawChordOnly) result.format = 'chord-progression';
+
+    // Infer key from first chord if metadata didn't specify it
+    if (!result.key) {
+      for (const l of result.lines) {
+        if (l.chords && l.chords.length > 0) {
+          const km = l.chords[0].name.match(/^([A-G][#b]?)(m)?/);
+          if (km) { result.key = km[1]; result.keyMode = km[2] ? 'minor' : 'major'; break; }
+        }
+      }
+    }
 
     result.stats = computeStats(result.lines);
     return result;
@@ -448,7 +719,7 @@
       const re = /(\S+)/g;
       let m;
       while ((m = re.exec(str)) !== null) {
-        const tok = m[1].replace(/^[(]+|[),]+$/g, '');
+        const tok = cleanChordToken(m[1]);
         if (isChordToken(tok)) {
           tokens.push({ name: tok, x: it.x + m.index * step });
         }
@@ -478,7 +749,7 @@
   }
 
   function parsePdfPages(pagesData) {
-    const result = { title: '', artist: '', key: '', keyMode: 'major', tempo: 120, capo: 0, lines: [], format: 'pdf' };
+    const result = { title: '', artist: '', key: '', keyMode: 'major', tempo: 120, timeSignature: '', capo: 0, lines: [], format: 'pdf' };
     let totalChars = 0;
     const allRows = [];
 
@@ -574,8 +845,10 @@
         if (meta.key) result.key = meta.key;
         if (meta.keyMode) result.keyMode = meta.keyMode;
         if (meta.tempo) result.tempo = meta.tempo;
+        if (meta.timeSignature) result.timeSignature = meta.timeSignature;
         if (meta.capo !== undefined) result.capo = meta.capo;
         if (meta.artist && !result.artist) result.artist = meta.artist;
+        if (meta.title && !result.title) result.title = meta.title;
         i++;
         continue;
       }
@@ -621,8 +894,13 @@
         }
       }
 
-      // Plain lyric line
-      result.lines.push({ type: 'lyric', text: r.text, chords: [] });
+      // Plain lyric line (check inline fused chords as fallback for ChordZone PDFs)
+      const embeddedPdf = parseEmbeddedInlineLine(r.text, false);
+      if (embeddedPdf && embeddedPdf.chords.length >= 2) {
+        result.lines.push({ type: 'lyric', text: embeddedPdf.text, chords: embeddedPdf.chords });
+      } else {
+        result.lines.push({ type: 'lyric', text: r.text, chords: [] });
+      }
       i++;
     }
 
@@ -693,6 +971,127 @@
     return parsed;
   }
 
+  function decodeXmlEntities(str) {
+    return (str || '')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(parseInt(n, 10)))
+      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  }
+
+  async function extractZipEntryText(arrayBuffer, targetPath) {
+    const view = new DataView(arrayBuffer);
+    const bytes = new Uint8Array(arrayBuffer);
+    // Find End of Central Directory (PK\x05\x06)
+    let eocd = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('Invalid DOCX archive.');
+    const cdCount = view.getUint16(eocd + 10, true);
+    let cdOff = view.getUint32(eocd + 16, true);
+    const dec = new TextDecoder('utf-8');
+    for (let n = 0; n < cdCount; n++) {
+      if (view.getUint32(cdOff, true) !== 0x02014b50) break;
+      const method = view.getUint16(cdOff + 10, true);
+      const compSize = view.getUint32(cdOff + 20, true);
+      const nameLen = view.getUint16(cdOff + 28, true);
+      const extraLen = view.getUint16(cdOff + 30, true);
+      const commentLen = view.getUint16(cdOff + 32, true);
+      const localOff = view.getUint32(cdOff + 42, true);
+      const name = dec.decode(bytes.subarray(cdOff + 46, cdOff + 46 + nameLen));
+      if (name === targetPath) {
+        const lhNameLen = view.getUint16(localOff + 26, true);
+        const lhExtraLen = view.getUint16(localOff + 28, true);
+        const dataStart = localOff + 30 + lhNameLen + lhExtraLen;
+        const raw = bytes.subarray(dataStart, dataStart + compSize);
+        if (method === 0) return dec.decode(raw);
+        if (method === 8 && typeof DecompressionStream !== 'undefined') {
+          const ds = new DecompressionStream('deflate-raw');
+          const stream = new Blob([raw]).stream().pipeThrough(ds);
+          const buf = await new Response(stream).arrayBuffer();
+          return dec.decode(buf);
+        }
+        throw new Error('This browser cannot decompress DOCX files. Save as PDF or TXT and upload again.');
+      }
+      cdOff += 46 + nameLen + extraLen + commentLen;
+    }
+    throw new Error('Could not find document text inside DOCX file.');
+  }
+
+  async function parseUploadedFile(file) {
+    if (!file) throw new Error('No file selected.');
+    const name = file.name || '';
+    const ext = (name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
+    const mime = (file.type || '').toLowerCase();
+    const baseTitle = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    let parsed;
+
+    if (ext === 'pdf' || mime === 'application/pdf') {
+      parsed = await parsePdfFile(file);
+    } else if (ext === 'json' || mime === 'application/json') {
+      const obj = JSON.parse(await file.text());
+      if (Array.isArray(obj.lines)) {
+        parsed = {
+          title: obj.title || baseTitle,
+          artist: obj.artist || '',
+          key: obj.key || 'C',
+          keyMode: obj.keyMode === 'minor' ? 'minor' : 'major',
+          tempo: parseInt(obj.tempo, 10) || 120,
+          timeSignature: obj.timeSignature || obj.time || '',
+          capo: parseInt(obj.capo, 10) || 0,
+          lines: obj.lines,
+          format: 'json'
+        };
+        parsed.stats = computeStats(parsed.lines);
+      } else if (typeof obj.text === 'string' || typeof obj.content === 'string') {
+        parsed = parseChordSheetText(obj.text || obj.content);
+        if (obj.title && !parsed.title) parsed.title = obj.title;
+        if (obj.artist && !parsed.artist) parsed.artist = obj.artist;
+        if (obj.key && !parsed.key) parsed.key = obj.key;
+        if (obj.tempo && !parsed.tempo) parsed.tempo = parseInt(obj.tempo, 10) || null;
+        if ((obj.timeSignature || obj.time) && !parsed.timeSignature) parsed.timeSignature = obj.timeSignature || obj.time;
+      } else {
+        throw new Error('JSON file does not contain chord sheet "lines" or "text".');
+      }
+    } else if (ext === 'html' || ext === 'htm' || mime === 'text/html') {
+      const html = await file.text();
+      const converted = parseHtmlToChordText(html);
+      if (converted) {
+        parsed = parseChordSheetText(converted);
+      } else if (typeof DOMParser !== 'undefined') {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        doc.querySelectorAll('script, style, noscript').forEach(n => n.remove());
+        parsed = parseChordSheetText(doc.body?.innerText || doc.body?.textContent || '');
+      } else {
+        parsed = parseChordSheetText(html.replace(/<[^>]+>/g, '\n'));
+      }
+    } else if (ext === 'docx' || mime.includes('wordprocessingml')) {
+      const xml = await extractZipEntryText(await file.arrayBuffer(), 'word/document.xml');
+      const text = xml
+        .replace(/<w:br[^>]*\/>/gi, '\n')
+        .replace(/<w:tab[^>]*\/>/gi, '\t')
+        .replace(/<\/w:p>/gi, '\n')
+        .replace(/<[^>]+>/g, '');
+      parsed = parseChordSheetText(decodeXmlEntities(text));
+    } else {
+      const text = await file.text();
+      if (/<[a-z][\s\S]*>/i.test(text)) {
+        const converted = parseHtmlToChordText(text);
+        parsed = parseChordSheetText(converted || text);
+      } else {
+        parsed = parseChordSheetText(text);
+      }
+    }
+
+    if (!parsed.title && baseTitle) parsed.title = baseTitle;
+    if (!parsed.stats) parsed.stats = computeStats(parsed.lines || []);
+    return parsed;
+  }
+
   const api = {
     isChordToken,
     isRepeatToken,
@@ -703,9 +1102,12 @@
     cleanSectionName,
     enforceChordSpacing,
     parseBracketLine,
+    parseEmbeddedInlineLine,
+    parseHtmlToChordText,
     parseChordSheetText,
     parsePdfPages,
     parsePdfFile,
+    parseUploadedFile,
     computeStats
   };
 

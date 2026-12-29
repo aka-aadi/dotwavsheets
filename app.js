@@ -52,7 +52,7 @@
 
   // ─── State ───
   let song = {
-    title: '', artist: '', key: 'C', keyMode: 'major', tempo: 120, capo: 0,
+    title: '', artist: '', key: 'C', keyMode: 'major', tempo: 120, timeSignature: '', capo: 0,
     transposeAmount: 0, preferSharps: false, lines: []
   };
   let currentSongId = null;
@@ -276,12 +276,14 @@
     el.key = $('#key-select');
     el.keyMode = $('#key-mode');
     el.tempo = $('#input-tempo');
+    el.timeSig = $('#input-time-sig');
     el.capo = $('#input-capo');
     el.quickTitle = $('#quick-title');
     el.quickArtist = $('#quick-artist');
     el.quickKey = $('#quick-key');
     el.quickMode = $('#quick-mode');
     el.quickTempo = $('#quick-tempo');
+    el.quickTimeSig = $('#quick-time-sig');
     el.quickCapo = $('#quick-capo');
     el.transposeVal = $('#transpose-value');
     el.toggleSharps = $('#toggle-sharps');
@@ -334,6 +336,8 @@
     el.pdfMetaKey = $('#pdf-meta-key');
     el.pdfMetaMode = $('#pdf-meta-mode');
     el.pdfMetaTempo = $('#pdf-meta-tempo');
+    el.pdfMetaTimeSig = $('#pdf-meta-time-sig');
+    el.textImportPreview = $('#text-import-preview');
     el.pdfStatsBar = $('#pdf-stats-bar');
     el.pdfLinesPreview = $('#pdf-lines-preview');
 
@@ -1322,6 +1326,7 @@
       `<span class="cs-meta-item"><strong>Key:</strong> ${esc(keyDisplay)}</span>`,
       `<span class="cs-meta-item"><strong>Tempo:</strong> ${targetSong.tempo || 120} BPM</span>`
     ];
+    if (targetSong.timeSignature) meta.push(`<span class="cs-meta-item"><strong>Time:</strong> ${esc(targetSong.timeSignature)}</span>`);
     if (parseInt(targetSong.capo, 10) > 0) meta.push(`<span class="cs-meta-item"><strong>Capo:</strong> ${targetSong.capo}</span>`);
     headerHtml += `<div class="cs-meta">${meta.join('')}</div></div>`;
 
@@ -1563,6 +1568,7 @@
       // Rounded metadata pill chips
       const keyStr = `${song.key || 'C'} ${song.keyMode === 'minor' ? 'Minor' : 'Major'}`;
       const pills = [`KEY: ${keyStr}`, `${song.tempo || 120} BPM`];
+      if (song.timeSignature) pills.push(`TIME: ${song.timeSignature}`);
       if (parseInt(song.capo, 10) > 0) pills.push(`CAPO ${song.capo}`);
       let px = mL;
       doc.setFont('helvetica', 'bold');
@@ -1774,6 +1780,7 @@
     if (el.pdfFileInput) el.pdfFileInput.value = '';
     if (el.importTextarea) el.importTextarea.value = '';
     if (el.importDetectHint) el.importDetectHint.textContent = '';
+    if (el.textImportPreview) el.textImportPreview.innerHTML = '<div class="import-preview-empty">Start typing or paste chords to see the parsed sheet here.</div>';
     if (el.importReplaceWrap) el.importReplaceWrap.classList.toggle('hidden', mode === 'home');
     el.importModal.classList.add('open');
     switchImportTab(initialTab);
@@ -1793,58 +1800,78 @@
     el.btnImportConfirm.textContent = importMode === 'home' ? 'Add to Portal & Open' : 'Import into Sheet';
   }
 
-  async function handlePdfSelected(file) {
-    if (!file) return;
-    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
-      el.pdfParseStatus.className = 'pdf-status error';
-      el.pdfParseStatus.textContent = 'Please select a valid PDF file.';
-      el.pdfParseStatus.classList.remove('hidden');
+  function renderImportPreviewHtml(parsed) {
+    return (parsed?.lines || []).map(l => {
+      if (l.type === 'empty') return '<div class="pdf-prev-empty"></div>';
+      if (l.type === 'section') return `<div class="pdf-prev-section">${esc(l.text)}</div>`;
+      if (l.type === 'chords') {
+        const seq = (l.chords || []).map(c => c.name).join('   ') + (l.repeat ? `   ${l.repeat}` : '');
+        return `<div class="pdf-prev-chords-only">${esc(seq)}</div>`;
+      }
+      const chords = [...(l.chords || [])].sort((a, b) => a.pos - b.pos);
+      let cLine = '';
+      for (const c of chords) {
+        const target = Math.max(cLine.length ? cLine.length + 1 : 0, c.pos || 0);
+        cLine = cLine.padEnd(target, ' ') + c.name;
+      }
+      return `${cLine ? `<div class="pdf-prev-chord">${esc(cLine)}</div>` : ''}<div class="pdf-prev-lyric">${esc(l.text || '')}</div>`;
+    }).join('');
+  }
+
+  function updateTextImportLivePreview() {
+    if (!el.importTextarea) return;
+    const val = el.importTextarea.value;
+    if (!val.trim()) {
+      if (el.importDetectHint) el.importDetectHint.textContent = '';
+      if (el.textImportPreview) el.textImportPreview.innerHTML = '<div class="import-preview-empty">Start typing or paste chords to see the parsed sheet here.</div>';
       return;
     }
+    const p = window.DotWavImporter.parseChordSheetText(val);
+    const metaBits = [];
+    if (p.key) metaBits.push(`Key: ${p.key}${p.keyMode === 'minor' ? 'm' : ''}`);
+    if (p.timeSignature) metaBits.push(`Time: ${p.timeSignature}`);
+    if (p.tempo) metaBits.push(`${p.tempo} BPM`);
+    if (el.importDetectHint) {
+      el.importDetectHint.textContent = `Detected: ${p.format} · ${p.stats.chordCount} chords · ${p.stats.chordOnlyCount} intro/chord lines · ${p.stats.sectionCount} sections${metaBits.length ? ' · ' + metaBits.join(' · ') : ''}`;
+    }
+    if (el.textImportPreview) {
+      el.textImportPreview.innerHTML = renderImportPreviewHtml(p) || '<div class="import-preview-empty">No lines detected yet.</div>';
+    }
+  }
+
+  async function handlePdfSelected(file) {
+    if (!file) return;
     el.pdfParseStatus.className = 'pdf-status';
     el.pdfParseStatus.textContent = `Parsing "${file.name}"...`;
     el.pdfParseStatus.classList.remove('hidden');
     el.pdfPreviewBox.classList.add('hidden');
 
     try {
-      const parsed = await window.DotWavImporter.parsePdfFile(file);
+      const parsed = await window.DotWavImporter.parseUploadedFile(file);
       pendingPdfParsed = parsed;
       el.pdfMetaTitle.value = parsed.title || '';
       el.pdfMetaArtist.value = parsed.artist || '';
       el.pdfMetaKey.value = SHARP_NOTES.includes(parsed.key) ? parsed.key : (FLAT_NOTES.indexOf(parsed.key) !== -1 ? SHARP_NOTES[FLAT_NOTES.indexOf(parsed.key)] : 'C');
       el.pdfMetaMode.value = parsed.keyMode === 'minor' ? 'minor' : 'major';
       el.pdfMetaTempo.value = parsed.tempo || 120;
+      if (el.pdfMetaTimeSig) el.pdfMetaTimeSig.value = parsed.timeSignature || '';
 
       const st = parsed.stats || {};
       el.pdfStatsBar.innerHTML = [
+        `<span class="pdf-stat-pill">${esc(parsed.format || 'file')}</span>`,
         `<span class="pdf-stat-pill">${st.chordCount || 0} chords</span>`,
         `<span class="pdf-stat-pill">${st.sectionCount || 0} sections</span>`,
         `<span class="pdf-stat-pill">${st.chordOnlyCount || 0} intro/progression lines</span>`,
         `<span class="pdf-stat-pill">${st.lyricCount || 0} lyric lines</span>`
       ].join('');
-      // Render FULL color-coded preview with zero truncation
-      el.pdfLinesPreview.innerHTML = (parsed.lines || []).map(l => {
-        if (l.type === 'empty') return '<div class="pdf-prev-empty"></div>';
-        if (l.type === 'section') return `<div class="pdf-prev-section">${esc(l.text)}</div>`;
-        if (l.type === 'chords') {
-          const seq = (l.chords || []).map(c => c.name).join('   ') + (l.repeat ? `   ${l.repeat}` : '');
-          return `<div class="pdf-prev-chords-only">${esc(seq)}</div>`;
-        }
-        const chords = [...(l.chords || [])].sort((a, b) => a.pos - b.pos);
-        let cLine = '';
-        for (const c of chords) {
-          const target = Math.max(cLine.length ? cLine.length + 1 : 0, c.pos || 0);
-          cLine = cLine.padEnd(target, ' ') + c.name;
-        }
-        return `${cLine ? `<div class="pdf-prev-chord">${esc(cLine)}</div>` : ''}<div class="pdf-prev-lyric">${esc(l.text || '')}</div>`;
-      }).join('');
+      el.pdfLinesPreview.innerHTML = renderImportPreviewHtml(parsed);
       el.pdfPreviewBox.classList.remove('hidden');
       el.pdfParseStatus.className = 'pdf-status ok';
       el.pdfParseStatus.textContent = `Ready! Parsed "${parsed.title || file.name}" successfully.`;
     } catch (err) {
       pendingPdfParsed = null;
       el.pdfParseStatus.className = 'pdf-status error';
-      el.pdfParseStatus.textContent = err.message || 'Could not parse PDF.';
+      el.pdfParseStatus.textContent = err.message || 'Could not parse file.';
     }
   }
 
@@ -1856,10 +1883,11 @@
       const key = el.pdfMetaKey.value || 'C';
       const keyMode = el.pdfMetaMode.value || 'major';
       const tempo = parseInt(el.pdfMetaTempo.value, 10) || 120;
+      const timeSignature = (el.pdfMetaTimeSig?.value || '').trim();
 
       if (importMode === 'home') {
         currentSongId = null;
-        song = { title, artist, key, keyMode, tempo, capo: pendingPdfParsed.capo || 0, transposeAmount: 0, preferSharps: false, lines: pendingPdfParsed.lines };
+        song = { title, artist, key, keyMode, tempo, timeSignature, capo: pendingPdfParsed.capo || 0, transposeAmount: 0, preferSharps: false, lines: pendingPdfParsed.lines };
         undoStack = []; redoStack = []; updateUndoButtons();
         syncMetaInputs();
         closeImportModal();
@@ -1876,6 +1904,7 @@
           if (!song.title) song.title = title;
           if (!song.artist && artist) song.artist = artist;
           song.key = key; song.keyMode = keyMode; song.tempo = tempo;
+          if (timeSignature) song.timeSignature = timeSignature;
         } else {
           if (song.lines.length) song.lines.push({ type: 'empty', text: '', chords: [] });
           song.lines.push(...pendingPdfParsed.lines);
@@ -1885,7 +1914,7 @@
         renderEditor();
         if (activeTab === 'raw') el.rawTextarea.value = serializeSongToText(song);
         save();
-        toast('PDF imported into sheet!', 'success');
+        toast('File imported into sheet!', 'success');
       }
       return;
     }
@@ -1903,6 +1932,7 @@
         key: parsed.key || 'C',
         keyMode: parsed.keyMode || 'major',
         tempo: parsed.tempo || 120,
+        timeSignature: parsed.timeSignature || '',
         capo: parsed.capo || 0,
         transposeAmount: 0,
         preferSharps: false,
@@ -1926,6 +1956,7 @@
         if (parsed.key) song.key = parsed.key;
         if (parsed.keyMode) song.keyMode = parsed.keyMode;
         if (parsed.tempo) song.tempo = parsed.tempo;
+        if (parsed.timeSignature) song.timeSignature = parsed.timeSignature;
       } else {
         if (song.lines.length) song.lines.push({ type: 'empty', text: '', chords: [] });
         song.lines.push(...parsed.lines);
@@ -1984,18 +2015,21 @@
     const k = song.key || 'C';
     const km = song.keyMode || 'major';
     const t = song.tempo || 120;
+    const ts = song.timeSignature || '';
     const c = song.capo || 0;
     if (el.title) el.title.value = song.title || '';
     if (el.artist) el.artist.value = song.artist || '';
     if (el.key) el.key.value = k;
     if (el.keyMode) el.keyMode.value = km;
     if (el.tempo) el.tempo.value = t;
+    if (el.timeSig) el.timeSig.value = ts;
     if (el.capo) el.capo.value = c;
     if (el.quickTitle) el.quickTitle.value = song.title || '';
     if (el.quickArtist) el.quickArtist.value = song.artist || '';
     if (el.quickKey) el.quickKey.value = k;
     if (el.quickMode) el.quickMode.value = km;
     if (el.quickTempo) el.quickTempo.value = t;
+    if (el.quickTimeSig) el.quickTimeSig.value = ts;
     if (el.quickCapo) el.quickCapo.value = c;
     if (el.toggleSharps) el.toggleSharps.checked = !!song.preferSharps;
   }
@@ -2170,7 +2204,7 @@
   function newSheet() {
     if (!requireAdmin('add songs')) return;
     currentSongId = null;
-    song = { title: '', artist: '', key: 'C', keyMode: 'major', tempo: 120, capo: 0, transposeAmount: 0, preferSharps: false, lines: [] };
+    song = { title: '', artist: '', key: 'C', keyMode: 'major', tempo: 120, timeSignature: '', capo: 0, transposeAmount: 0, preferSharps: false, lines: [] };
     undoStack = []; redoStack = []; updateUndoButtons();
     selectedLines.clear();
     syncMetaInputs();
@@ -2191,6 +2225,7 @@
       key: song.key || 'C',
       keyMode: song.keyMode || 'major',
       tempo: parseInt(song.tempo, 10) || 120,
+      timeSignature: (song.timeSignature || '').trim(),
       capo: parseInt(song.capo, 10) || 0,
       preferSharps: !!song.preferSharps,
       lines: song.lines || []
@@ -3293,7 +3328,7 @@
           <div class="song-row-artist">${esc(s.artist || 'Unknown Artist')}</div>
         </div>
         <div class="song-row-key ${keyClass}">${esc(keyLabel)}</div>
-        <div class="song-row-tempo hidden-mobile">${s.tempo || 120} <span style="opacity:.55">BPM</span></div>
+        <div class="song-row-tempo hidden-mobile">${s.tempo || 120} <span style="opacity:.55">BPM</span>${s.timeSignature ? `<span class="song-ts-badge">${esc(s.timeSignature)}</span>` : ''}</div>
         <div class="song-row-date hidden-mobile">${dateStr}</div>
         <button type="button" class="song-row-delete" title="Delete Song" aria-label="Delete ${esc(s.title || 'song')}">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -3332,7 +3367,7 @@
       try { const d = await db.collection('songs').doc(id).get(); if (d.exists) loaded = d.data(); } catch (_) {}
     }
     if (!loaded) return;
-    song = { title: '', artist: '', key: 'C', keyMode: 'major', tempo: 120, capo: 0, transposeAmount: 0, preferSharps: false, lines: [], ...JSON.parse(JSON.stringify(loaded)) };
+    song = { title: '', artist: '', key: 'C', keyMode: 'major', tempo: 120, timeSignature: '', capo: 0, transposeAmount: 0, preferSharps: false, lines: [], ...JSON.parse(JSON.stringify(loaded)) };
     undoStack = []; redoStack = []; updateUndoButtons();
     selectedLines.clear();
     syncMetaInputs();
@@ -4826,6 +4861,7 @@
     bindMeta(el.key, el.quickKey, 'key');
     bindMeta(el.keyMode, el.quickMode, 'keyMode');
     bindMeta(el.tempo, el.quickTempo, 'tempo', v => parseInt(v, 10) || 120);
+    bindMeta(el.timeSig, el.quickTimeSig, 'timeSignature', v => (v || '').trim());
     bindMeta(el.capo, el.quickCapo, 'capo', v => parseInt(v, 10) || 0);
     el.toggleSharps?.addEventListener('change', () => { song.preferSharps = el.toggleSharps.checked; transposeAll(0); save(); });
 
@@ -4847,11 +4883,24 @@
     el.pdfDropzone?.addEventListener('dragover', e => { e.preventDefault(); el.pdfDropzone.classList.add('dragover'); });
     el.pdfDropzone?.addEventListener('dragleave', () => el.pdfDropzone.classList.remove('dragover'));
     el.pdfDropzone?.addEventListener('drop', e => { e.preventDefault(); el.pdfDropzone.classList.remove('dragover'); handlePdfSelected(e.dataTransfer.files?.[0]); });
-    el.importTextarea?.addEventListener('input', debounce(() => {
-      if (!el.importTextarea.value.trim()) { el.importDetectHint.textContent = ''; return; }
-      const p = window.DotWavImporter.parseChordSheetText(el.importTextarea.value);
-      el.importDetectHint.textContent = `Detected: ${p.format} · ${p.stats.chordCount} chords · ${p.stats.chordOnlyCount} intro/chord lines · ${p.stats.sectionCount} sections`;
-    }, 180));
+    el.importTextarea?.addEventListener('paste', e => {
+      const html = e.clipboardData?.getData('text/html');
+      if (html && window.DotWavImporter?.parseHtmlToChordText) {
+        const converted = window.DotWavImporter.parseHtmlToChordText(html);
+        if (converted) {
+          e.preventDefault();
+          const ta = el.importTextarea;
+          const start = ta.selectionStart ?? ta.value.length;
+          const end = ta.selectionEnd ?? ta.value.length;
+          ta.value = ta.value.slice(0, start) + converted + ta.value.slice(end);
+          ta.selectionStart = ta.selectionEnd = start + converted.length;
+          updateTextImportLivePreview();
+          return;
+        }
+      }
+      setTimeout(updateTextImportLivePreview, 0);
+    });
+    el.importTextarea?.addEventListener('input', debounce(updateTextImportLivePreview, 150));
 
     // Setlist controls
     safeBind('#btn-setlist-back', 'click', () => navBack('#setlists'));
