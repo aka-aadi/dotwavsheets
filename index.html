@@ -32,9 +32,10 @@
   <link rel="apple-touch-icon" href="logo.png?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css?v=20261229ab">
+  <link rel="stylesheet" href="styles.css?v=20261229ax">
 </head>
 <body>
+  <datalist id="raga-presets"></datalist>
   <datalist id="time-sig-presets">
     <option value="4/4"></option>
     <option value="3/4"></option>
@@ -459,69 +460,83 @@
   <div id="performance-screen" class="screen hidden">
     <header class="performance-header">
       <div class="perf-header-brand">
-        <div class="perf-nav-cluster">
-          <button type="button" class="btn btn-ghost btn-icon" id="btn-perf-close" title="Close performance">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-          <button type="button" class="btn btn-ghost btn-icon btn-fullscreen" id="btn-perf-fullscreen" title="Toggle Fullscreen">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-          </button>
-          <button type="button" class="btn btn-ghost btn-icon btn-theme-toggle" title="Toggle theme" aria-label="Toggle theme">
-            <span class="theme-icon-sun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></span>
-            <span class="theme-icon-moon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
-          </button>
-        </div>
+        <button type="button" class="btn btn-ghost btn-icon btn-fullscreen perf-edge-btn" id="btn-perf-fullscreen" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
 
         <div class="perf-title-wrap">
           <h2 id="perf-song-title">Song Title</h2>
           <div class="perf-meta-sub">
             <span id="perf-song-artist">Artist</span>
             <span class="perf-key-badge" id="perf-key-badge">C</span>
+            <button type="button" class="perf-raga-badge hidden" id="perf-raga-badge" title="Song Raga · tap to view Arohana &amp; Avarohana"></button>
           </div>
         </div>
+
+        <button type="button" class="btn btn-ghost btn-icon perf-edge-btn perf-close-btn" id="btn-perf-close" title="Close performance" aria-label="Close performance">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
       <div class="perf-controls">
-        <div class="perf-pod perf-pod-display">
-          <button type="button" class="perf-pod-btn" id="btn-perf-font-down" title="Smaller text">A&minus;</button>
-          <button type="button" class="perf-pod-btn" id="btn-perf-font-up" title="Larger text">A+</button>
-          <span class="perf-pod-sep hidden-mobile"></span>
-          <div class="col-seg-switch hidden-mobile" role="group" aria-label="Page columns">
-            <button type="button" class="col-seg-btn" id="btn-perf-col-1" title="Single column layout">
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="12" height="12" rx="2"/></svg>
-              <span>1 Col</span>
-            </button>
-            <button type="button" class="col-seg-btn" id="btn-perf-col-2" title="Side-by-side 2 column layout">
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="2" width="5.5" height="12" rx="1.5"/><rect x="9" y="2" width="5.5" height="12" rx="1.5"/></svg>
-              <span>2 Col</span>
+        <div class="perf-ctrl-row perf-ctrl-row-top">
+          <div class="perf-pod perf-pod-display">
+            <button type="button" class="perf-pod-btn" id="btn-perf-font-down" title="Smaller text">A&minus;</button>
+            <button type="button" class="perf-pod-btn" id="btn-perf-font-up" title="Larger text">A+</button>
+            <span class="perf-pod-sep hidden-mobile"></span>
+            <div class="col-seg-switch hidden-mobile" role="group" aria-label="Page columns">
+              <button type="button" class="col-seg-btn" id="btn-perf-col-1" title="Single column layout">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="12" height="12" rx="2"/></svg>
+                <span>1 Col</span>
+              </button>
+              <button type="button" class="col-seg-btn" id="btn-perf-col-2" title="Side-by-side 2 column layout">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.5" y="2" width="5.5" height="12" rx="1.5"/><rect x="9" y="2" width="5.5" height="12" rx="1.5"/></svg>
+                <span>2 Col</span>
+              </button>
+            </div>
+            <button type="button" class="perf-pod-btn" id="btn-perf-chords" title="Toggle chord diagrams">Chords</button>
+          </div>
+
+          <div class="perf-pod perf-pod-theme">
+            <button type="button" class="perf-pod-btn btn-theme-toggle" title="Toggle theme" aria-label="Toggle theme">
+              <span class="theme-icon-sun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></span>
+              <span class="theme-icon-moon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
             </button>
           </div>
-          <button type="button" class="perf-pod-btn" id="btn-perf-chords" title="Toggle chord diagrams">Chords</button>
+
+          <div class="perf-pod perf-pod-transpose">
+            <span class="perf-pod-label">KEY</span>
+            <button type="button" class="perf-pod-btn" id="btn-perf-transpose-down" title="Transpose down">&minus;</button>
+            <span id="perf-transpose-val" class="transpose-value">0</span>
+            <button type="button" class="perf-pod-btn" id="btn-perf-transpose-up" title="Transpose up">+</button>
+          </div>
         </div>
 
-        <div class="perf-pod perf-pod-transpose">
-          <span class="perf-pod-label">KEY</span>
-          <button type="button" class="perf-pod-btn" id="btn-perf-transpose-down" title="Transpose down">&minus;</button>
-          <span id="perf-transpose-val" class="transpose-value">0</span>
-          <button type="button" class="perf-pod-btn" id="btn-perf-transpose-up" title="Transpose up">+</button>
-        </div>
+        <div class="perf-ctrl-row perf-ctrl-row-bottom">
+          <div class="perf-pod perf-pod-tempo">
+            <button type="button" class="perf-pod-btn" id="btn-perf-tempo-down" title="Slower">&minus;</button>
+            <button type="button" class="perf-val-wrap btn-metronome" id="btn-perf-metronome" title="Click to toggle metronome beep">
+              <span class="perf-tempo-line"><span class="metro-dot"></span><span id="perf-tempo-val" class="perf-val">120</span></span>
+              <span class="perf-unit">BPM</span>
+            </button>
+            <button type="button" class="perf-pod-btn" id="btn-perf-tempo-up" title="Faster">+</button>
+          </div>
 
-        <div class="perf-pod perf-pod-tempo">
-          <button type="button" class="perf-pod-btn" id="btn-perf-tempo-down" title="Slower">&minus;</button>
-          <button type="button" class="perf-val-wrap btn-metronome" id="btn-perf-metronome" title="Click to toggle metronome beep">
-            <span class="perf-tempo-line"><span class="metro-dot"></span><span id="perf-tempo-val" class="perf-val">120</span></span>
-            <span class="perf-unit">BPM</span>
-          </button>
-          <button type="button" class="perf-pod-btn" id="btn-perf-tempo-up" title="Faster">+</button>
-        </div>
+          <div class="perf-pod perf-pod-drone">
+            <button type="button" class="perf-pod-btn btn-perf-drone" id="btn-perf-drone" title="Sustain scale tonic reference tone" aria-label="Sustain scale tonic" aria-pressed="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v7a3 3 0 0 0 6 0V3"/><line x1="12" y1="13" x2="12" y2="21"/><line x1="9" y1="21" x2="15" y2="21"/></svg>
+              <span class="perf-drone-label hidden-mobile">Drone</span>
+            </button>
+          </div>
 
-        <div class="perf-pod perf-pod-scroll scroll-group">
-          <button type="button" class="perf-pod-btn btn-scroll" id="perf-scroll-toggle">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="7 13 12 18 17 13"/><polyline points="7 6 12 11 17 6"/></svg>
-            <span>Scroll</span>
-          </button>
-          <span class="perf-speed-label">Speed</span>
-          <input type="range" id="perf-scroll-speed" min="1" max="100" value="45" class="perf-speed-slider">
+          <div class="perf-pod perf-pod-scroll scroll-group">
+            <button type="button" class="perf-pod-btn btn-scroll" id="perf-scroll-toggle">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="7 13 12 18 17 13"/><polyline points="7 6 12 11 17 6"/></svg>
+              <span>Scroll</span>
+            </button>
+            <span class="perf-speed-label">Speed</span>
+            <input type="range" id="perf-scroll-speed" min="1" max="100" value="45" class="perf-speed-slider">
+          </div>
         </div>
       </div>
     </header>
@@ -633,6 +648,7 @@
           <option value="4">Capo 4</option><option value="5">Capo 5</option><option value="6">Capo 6</option><option value="7">Capo 7</option>
           <option value="8">Capo 8</option><option value="9">Capo 9</option>
         </select>
+        <input type="text" id="quick-raga" class="quick-raga-input" list="raga-presets" placeholder="Raga (Carnatic, e.g. Kalyani)" maxlength="60" autocomplete="off" aria-label="Raga for violin">
       </div>
     </div>
 
@@ -785,8 +801,13 @@
               <input type="text" id="input-time-sig" list="time-sig-presets" placeholder="4/4" maxlength="10" autocomplete="off">
             </div>
           </div>
-          <div class="form-group"><label for="input-capo">Capo</label>
-            <select id="input-capo"><option value="0">No Capo</option><option value="1">Capo 1</option><option value="2">Capo 2</option><option value="3">Capo 3</option><option value="4">Capo 4</option><option value="5">Capo 5</option><option value="6">Capo 6</option><option value="7">Capo 7</option><option value="8">Capo 8</option><option value="9">Capo 9</option></select>
+          <div class="form-row">
+            <div class="form-group"><label for="input-capo">Capo</label>
+              <select id="input-capo"><option value="0">No Capo</option><option value="1">Capo 1</option><option value="2">Capo 2</option><option value="3">Capo 3</option><option value="4">Capo 4</option><option value="5">Capo 5</option><option value="6">Capo 6</option><option value="7">Capo 7</option><option value="8">Capo 8</option><option value="9">Capo 9</option></select>
+            </div>
+            <div class="form-group"><label for="input-raga">Raga (Violin)</label>
+              <input type="text" id="input-raga" list="raga-presets" placeholder="e.g. Kalyani, Khamas, Mohanam" maxlength="60" autocomplete="off">
+            </div>
           </div>
         </div>
 
@@ -900,6 +921,10 @@
                 <label for="pdf-meta-time-sig">Time Sig</label>
                 <input type="text" id="pdf-meta-time-sig" list="time-sig-presets" placeholder="4/4" maxlength="10">
               </div>
+              <div class="form-group">
+                <label for="pdf-meta-raga">Raga (Violin · optional)</label>
+                <input type="text" id="pdf-meta-raga" list="raga-presets" placeholder="Auto or pick Carnatic raga" maxlength="60">
+              </div>
             </div>
             <div class="pdf-stats-bar" id="pdf-stats-bar"></div>
             <div class="pdf-lines-preview" id="pdf-lines-preview"></div>
@@ -909,6 +934,10 @@
         <!-- TEXT TAB -->
         <div id="import-pane-text" class="hidden">
           <p class="modal-desc">Paste from <strong>ChordZone</strong> (inline chords like <code>MazhFayDme</code>), Ultimate Guitar, ChordPro (<code>{key: F}</code>, <code>{time: 3/4}</code>), chords-above-lyrics, intro progressions (<code>Dm. Bb Gm Am x6</code>), or <code>[Chord]</code> notation.</p>
+          <div class="import-text-raga-row">
+            <label for="text-meta-raga">Raga (Violin · optional)</label>
+            <input type="text" id="text-meta-raga" list="raga-presets" placeholder="Auto-detect or pick Carnatic raga (e.g. Kalyani, Mohanam)" maxlength="60">
+          </div>
           <div class="import-text-split">
             <div class="import-text-col">
               <textarea id="import-textarea" spellcheck="false" placeholder="While My Guitar Gently Weeps
@@ -1426,9 +1455,9 @@ While my guitar gently weeps"></textarea>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
   </div>
 
-  <script src="theory-instruments.js?v=20261229ab"></script>
-  <script src="importer.js?v=20261229ab"></script>
-  <script src="studio-tools.js?v=20261229ab"></script>
-  <script src="app.js?v=20261229ab"></script>
+  <script src="theory-instruments.js?v=20261229ax"></script>
+  <script src="importer.js?v=20261229ax"></script>
+  <script src="studio-tools.js?v=20261229ax"></script>
+  <script src="app.js?v=20261229ax"></script>
 </body>
 </html>

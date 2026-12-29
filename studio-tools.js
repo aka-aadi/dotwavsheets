@@ -901,23 +901,62 @@
 
   let violinSamplers = {};
   let violinSamplerReady = {};
+  let violinSamplerPromises = {};
+  let violinToneMaster = null;
+
+  function getViolinToneMaster() {
+    if (violinToneMaster || typeof window.Tone === 'undefined') return violinToneMaster;
+    try {
+      violinToneMaster = new window.Tone.Limiter(-2).toDestination();
+    } catch (_) {}
+    return violinToneMaster;
+  }
 
   function ensureViolinSampler(mode) {
     if (typeof window.Tone === 'undefined') return null;
     const folder = mode === 'chamber_strings' ? 'string_ensemble_1-mp3' : (mode === 'tanpura_drone' ? null : 'violin-mp3');
-    if (!folder || violinSamplers[mode]) return violinSamplers[mode] || null;
+    if (!folder) return null;
+    if (violinSamplers[mode]) return violinSamplers[mode];
     try {
       const Tone = window.Tone;
-      const rev = new Tone.Reverb({ decay: mode === 'chamber_strings' ? 3.4 : 2.1, wet: mode === 'electric_violin' ? 0.16 : 0.28 }).toDestination();
-      violinSamplers[mode] = new Tone.Sampler({
-        urls: { 'G3': 'G3.mp3', 'C4': 'C4.mp3', 'E4': 'E4.mp3', 'A4': 'A4.mp3', 'D5': 'D5.mp3', 'G5': 'G5.mp3' },
-        release: mode === 'chamber_strings' ? 0.9 : 0.35,
-        baseUrl: `${FLUID_BASE}${folder}/`,
-        onload: () => { violinSamplerReady[mode] = true; }
-      }).connect(rev);
-      violinSamplers[mode].volume.value = mode === 'electric_violin' ? -2 : -4;
+      const master = getViolinToneMaster();
+      const rev = new Tone.Reverb({ decay: mode === 'chamber_strings' ? 3.4 : 2.1, wet: mode === 'electric_violin' ? 0.16 : 0.28 });
+      if (master) rev.connect(master); else rev.toDestination();
+      violinSamplerPromises[mode] = new Promise(resolve => {
+        let settled = false;
+        const done = () => { if (!settled) { settled = true; resolve(violinSamplerReady[mode]); } };
+        const timer = setTimeout(done, 2200);
+        try {
+          violinSamplers[mode] = new Tone.Sampler({
+            urls: { 'G3': 'G3.mp3', 'C4': 'C4.mp3', 'E4': 'E4.mp3', 'A4': 'A4.mp3', 'D5': 'D5.mp3', 'G5': 'G5.mp3' },
+            release: mode === 'chamber_strings' ? 0.9 : 0.35,
+            baseUrl: `${FLUID_BASE}${folder}/`,
+            onload: () => {
+              violinSamplerReady[mode] = true;
+              clearTimeout(timer);
+              done();
+            }
+          }).connect(rev);
+          violinSamplers[mode].volume.value = mode === 'electric_violin' ? -1 : -1.5;
+        } catch (_) {
+          clearTimeout(timer);
+          done();
+        }
+      });
     } catch (_) {}
     return violinSamplers[mode] || null;
+  }
+
+  async function waitForViolinSampler(toneOverride = null) {
+    const tone = toneOverride || getViolinTone();
+    if (tone === 'carnatic_violin' || tone === 'tanpura_drone') return true;
+    if (typeof window.Tone === 'undefined') return false;
+    if (violinSamplerReady[tone] && violinSamplers[tone]) return true;
+    ensureViolinSampler(tone);
+    if (violinSamplerPromises[tone]) {
+      try { await violinSamplerPromises[tone]; } catch (_) {}
+    }
+    return !!violinSamplerReady[tone];
   }
 
   function getViolinTone() {
@@ -964,34 +1003,38 @@
     });
   }
 
-  function playViolinNote(midi, duration = 0.72, toneOverride = null, a4 = 440) {
-    const ctx = ensureAudioCtx();
+  async function playViolinNote(midi, duration = 0.72, toneOverride = null, a4 = 440) {
+    const ctx = await ensureAudioCtxReady();
     if (!ctx) return;
     const tone = toneOverride || getViolinTone();
 
     if (tone === 'tanpura_drone') {
-      playTanpuraPluck(ctx, midi, ctx.currentTime + 0.005, Math.max(1.8, duration + 1.4), a4, 0.25);
+      playTanpuraPluck(ctx, midi, ctx.currentTime + 0.005, Math.max(1.8, duration + 1.4), a4, 0.22);
       return;
     }
 
-    // Use real FluidR3_GM violin/strings sample when loaded (except carnatic which keeps singing formant scoop)
-    if (tone !== 'carnatic_violin' && typeof window.Tone !== 'undefined' && violinSamplerReady[tone] && violinSamplers[tone]) {
-      try {
-        window.Tone.start().catch(() => {});
-        const note = window.Tone.Frequency(midi, 'midi').toNote();
-        violinSamplers[tone].triggerAttackRelease(note, Math.max(0.35, duration));
-        return;
-      } catch (_) {}
-    } else if (tone !== 'carnatic_violin') {
-      ensureViolinSampler(tone);
+    // Wait for real FluidR3_GM violin/strings sample so note 1 never jumps from synth to sampler
+    if (tone !== 'carnatic_violin' && typeof window.Tone !== 'undefined') {
+      try { await window.Tone.start(); } catch (_) {}
+      await waitForViolinSampler(tone);
+      if (violinSamplerReady[tone] && violinSamplers[tone]) {
+        try {
+          const note = window.Tone.Frequency(midi, 'midi').toNote();
+          violinSamplers[tone].triggerAttackRelease(note, Math.max(0.35, duration));
+          return;
+        } catch (_) {}
+      }
     }
 
-    // Upgraded 3-formant bowed string physical synthesis
+    // Upgraded 3-formant bowed string physical synthesis (calibrated to sampler loudness)
     const now = ctx.currentTime + 0.005;
     const freq = midiToFreq(midi, a4);
     const master = ctx.createGain();
-    master.connect(ctx.destination);
-    master.connect(getHallReverb(ctx));
+    master.connect(getMetroMaster(ctx));
+    const revSend = ctx.createGain();
+    revSend.gain.value = 0.55;
+    master.connect(revSend);
+    revSend.connect(getHallReverb(ctx));
 
     // Parallel violin wooden body formant resonators
     const formants = tone === 'carnatic_violin'
@@ -1020,7 +1063,7 @@
 
     const attack = tone === 'chamber_strings' ? 0.18 : (tone === 'electric_violin' ? 0.04 : 0.075);
     const release = tone === 'chamber_strings' ? 0.45 : 0.22;
-    const peak = tone === 'chamber_strings' ? 0.22 : 0.28;
+    const peak = tone === 'chamber_strings' ? 0.135 : 0.175;
 
     master.gain.setValueAtTime(0.001, now);
     master.gain.linearRampToValueAtTime(peak, now + attack);
@@ -1088,20 +1131,93 @@
     droneNodes = null;
   }
 
-  function startViolinDrone(rootMidi = 60, withPa = true, a4 = 440) {
+  let sustainedNoteNode = null;
+
+  function stopSustainedViolinNote() {
+    if (!sustainedNoteNode) return;
+    try {
+      const ctx = ensureAudioCtx();
+      const t = ctx ? ctx.currentTime : 0;
+      sustainedNoteNode.gain.gain.cancelScheduledValues(t);
+      sustainedNoteNode.gain.gain.setTargetAtTime(0.0001, t, 0.05);
+      sustainedNoteNode.oscs.forEach(o => { try { o.stop(t + 0.22); } catch (_) {} });
+    } catch (_) {}
+    sustainedNoteNode = null;
+  }
+
+  async function startSustainedViolinNote(midi, toneOverride = null, a4 = 440) {
+    stopSustainedViolinNote();
+    const ctx = await ensureAudioCtxReady();
+    if (!ctx) return;
+    const tone = toneOverride || getViolinTone();
+    const freq = midiToFreq(midi, a4);
+    const now = ctx.currentTime;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.19, now + 0.09);
+    gain.connect(getMetroMaster(ctx));
+    const revSend = ctx.createGain();
+    revSend.gain.value = 0.55;
+    gain.connect(revSend);
+    revSend.connect(getHallReverb(ctx));
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = tone === 'electric_violin' ? 3200 : (tone === 'carnatic_violin' ? 2400 : 1950);
+    lp.Q.value = 1.2;
+    lp.connect(gain);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = tone === 'carnatic_violin' ? 1400 : 480;
+    bp.Q.value = 2.1;
+    const bpGain = ctx.createGain();
+    bpGain.gain.value = 0.35;
+    bp.connect(bpGain).connect(gain);
+
+    const vib = ctx.createOscillator();
+    const vibG = ctx.createGain();
+    vib.frequency.value = tone === 'carnatic_violin' ? 5.8 : 5.2;
+    vibG.gain.setValueAtTime(0, now);
+    vibG.gain.linearRampToValueAtTime(tone === 'electric_violin' ? freq * 0.002 : freq * 0.006, now + 0.15);
+    vib.connect(vibG);
+    vib.start(now);
+
+    const oscs = [vib];
+    [['sawtooth', 0.42, 0], ['triangle', 0.58, 0]].forEach(([type, amp, detune]) => {
+      const osc = ctx.createOscillator();
+      const og = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.detune.value = detune;
+      og.gain.value = amp;
+      vibG.connect(osc.frequency);
+      osc.connect(og);
+      og.connect(lp);
+      og.connect(bp);
+      osc.start(now);
+      oscs.push(osc);
+    });
+
+    sustainedNoteNode = { gain, oscs };
+  }
+
+  async function startViolinDrone(rootMidi = 60, withPa = true, a4 = 440) {
     stopViolinDrone();
-    const ctx = ensureAudioCtx();
+    const ctx = await ensureAudioCtxReady();
     if (!ctx) return;
     const tone = getViolinTone();
 
     if (tone === 'tanpura_drone') {
-      // Cyclical 4-string plucked Indian Tanpura: Pa -> Sa -> Sa -> low Sa
+      // Cyclical 4-string plucked Indian Tanpura: Pa -> Sa -> Sa -> low Sa (raised slightly if below C3 for clarity)
+      const base = rootMidi < 55 ? rootMidi + 12 : rootMidi;
       const seq = withPa
-        ? [rootMidi - 5, rootMidi, rootMidi, rootMidi - 12]
-        : [rootMidi, rootMidi, rootMidi - 12, rootMidi - 12];
+        ? [base - 5, base, base, base - 12]
+        : [base, base, base + 12, base];
       let step = 0;
       const pluck = () => {
-        playTanpuraPluck(ctx, seq[step % seq.length], ctx.currentTime + 0.01, 3.8, a4, 0.22);
+        playTanpuraPluck(ctx, seq[step % seq.length], ctx.currentTime + 0.01, 3.4, a4, 0.25);
         step++;
       };
       pluck();
@@ -1112,32 +1228,74 @@
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.18, ctx.currentTime + 0.45);
+    gain.gain.linearRampToValueAtTime(withPa ? 0.24 : 0.28, ctx.currentTime + 0.22);
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = withPa ? 140 : 180;
+    hp.Q.value = 0.7;
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = tone === 'electric_violin' ? 2800 : (tone === 'carnatic_violin' ? 2000 : 1250);
-    filter.Q.value = tone === 'carnatic_violin' ? 2.1 : 1.1;
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    gain.connect(getHallReverb(ctx));
+    filter.frequency.value = withPa
+      ? (tone === 'electric_violin' ? 3200 : 2600)
+      : (tone === 'electric_violin' ? 4000 : 3600);
+    filter.Q.value = tone === 'carnatic_violin' ? 1.8 : 1.0;
 
-    const pitches = withPa ? [rootMidi - 12, rootMidi, rootMidi + 7] : [rootMidi - 12, rootMidi];
+    const presence = ctx.createBiquadFilter();
+    presence.type = 'bandpass';
+    presence.frequency.value = 1200;
+    presence.Q.value = 1.2;
+    const presGain = ctx.createGain();
+    presGain.gain.value = withPa ? 0.22 : 0.34;
+
+    hp.connect(filter);
+    filter.connect(gain);
+    hp.connect(presence);
+    presence.connect(presGain).connect(gain);
+
+    gain.connect(getMetroMaster(ctx));
+    const revSend = ctx.createGain();
+    revSend.gain.value = withPa ? 0.42 : 0.28;
+    gain.connect(revSend);
+    revSend.connect(getHallReverb(ctx));
+
     const oscs = [];
-    pitches.forEach((m, idx) => {
-      const detunes = tone === 'chamber_strings' ? [-6, 6] : [0];
-      detunes.forEach(dt => {
+    if (!withPa) {
+      // Bright, real-world-audible scale tonic reference (fundamental + upper presence octave, zero muddy sub-bass)
+      const layers = [
+        [rootMidi, 'triangle', 0.55],
+        [rootMidi, 'sawtooth', 0.35],
+        [rootMidi + 12, 'triangle', 0.22]
+      ];
+      layers.forEach(([m, type, amp]) => {
         const osc = ctx.createOscillator();
         const og = ctx.createGain();
-        osc.type = tone === 'electric_violin' ? 'sawtooth' : (idx === 0 ? 'triangle' : 'sawtooth');
+        osc.type = type;
         osc.frequency.value = midiToFreq(m, a4);
-        osc.detune.value = dt;
-        og.gain.value = (idx === 0 ? 0.36 : 0.2) / detunes.length;
-        osc.connect(og).connect(filter);
+        og.gain.value = amp;
+        osc.connect(og).connect(hp);
         osc.start();
         oscs.push(osc);
       });
-    });
+    } else {
+      const base = rootMidi < 55 ? rootMidi + 12 : rootMidi;
+      const pitches = base < 60 ? [base, base + 7, base + 12] : [base, base + 7];
+      pitches.forEach((m, idx) => {
+        const detunes = tone === 'chamber_strings' ? [-5, 5] : [0];
+        detunes.forEach(dt => {
+          const osc = ctx.createOscillator();
+          const og = ctx.createGain();
+          osc.type = tone === 'electric_violin' ? 'sawtooth' : (idx === 0 ? 'triangle' : 'sawtooth');
+          osc.frequency.value = midiToFreq(m, a4);
+          osc.detune.value = dt;
+          og.gain.value = (idx === 0 ? 0.42 : 0.24) / detunes.length;
+          osc.connect(og).connect(hp);
+          osc.start();
+          oscs.push(osc);
+        });
+      });
+    }
     droneNodes = { gain, oscs };
   }
 
@@ -1648,9 +1806,13 @@
     getViolinTone,
     setViolinTone,
     playViolinNote,
+    waitForViolinSampler,
+    preloadViolinSampler: () => ensureViolinSampler(getViolinTone()),
     startViolinDrone,
     stopViolinDrone,
     isViolinDroneActive,
+    startSustainedViolinNote,
+    stopSustainedViolinNote,
     mountInstrumentTuner,
     stopAllTuners,
     stopMicTuner
