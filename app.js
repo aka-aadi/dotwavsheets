@@ -341,6 +341,18 @@
     el.naadanResults = $('#naadan-results');
     el.modalAddRagam = $('#modal-add-ragam');
     el.unsavedModal = $('#unsaved-modal');
+    el.appDialogModal = $('#app-dialog-modal');
+    el.appDialogCard = $('#app-dialog-card');
+    el.appDialogIcon = $('#app-dialog-icon');
+    el.appDialogTitle = $('#app-dialog-title');
+    el.appDialogSubtitle = $('#app-dialog-subtitle');
+    el.appDialogMsg = $('#app-dialog-msg');
+    el.appDialogInputWrap = $('#app-dialog-input-wrap');
+    el.appDialogInputLabel = $('#app-dialog-input-label');
+    el.appDialogInput = $('#app-dialog-input');
+    el.btnAppDialogClose = $('#btn-app-dialog-close');
+    el.btnAppDialogCancel = $('#btn-app-dialog-cancel');
+    el.btnAppDialogConfirm = $('#btn-app-dialog-confirm');
     el.adminAuthModal = $('#admin-auth-modal');
     el.btnAdminAuth = $('#btn-admin-auth');
     el.btnAdminAuthLabel = $('#btn-admin-auth-label');
@@ -395,13 +407,128 @@
   // ═══════════════════════════════════════════════════════
   // TOAST & HELPERS
   // ═══════════════════════════════════════════════════════
+  const TOAST_ICONS = {
+    success: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/></svg>',
+    error: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+    warning: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+  };
+
   function toast(msg, type = 'info') {
     if (!el.toasts) return;
     const t = document.createElement('div');
-    t.className = `toast toast-${type}`;
-    t.innerHTML = `<span>${esc(msg)}</span>`;
+    const kind = TOAST_ICONS[type] ? type : 'info';
+    t.className = `toast toast-${kind}`;
+    t.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+    t.innerHTML = `<span class="toast-icon" aria-hidden="true">${TOAST_ICONS[kind]}</span><span class="toast-msg">${esc(msg)}</span><button type="button" class="toast-close" aria-label="Dismiss">&times;</button>`;
+    let timer;
+    const dismiss = () => {
+      if (t.classList.contains('toast-exit')) return;
+      clearTimeout(timer);
+      t.classList.add('toast-exit');
+      setTimeout(() => t.remove(), 220);
+    };
+    t.querySelector('.toast-close')?.addEventListener('click', dismiss);
     el.toasts.appendChild(t);
-    setTimeout(() => { t.classList.add('toast-exit'); setTimeout(() => t.remove(), 250); }, 2800);
+    timer = setTimeout(dismiss, kind === 'error' ? 3800 : 2800);
+  }
+
+  const DIALOG_ICONS = {
+    danger: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+    warning: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    success: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/></svg>',
+    info: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>'
+  };
+
+  let appDialogResolver = null;
+  let appDialogMode = 'confirm';
+
+  function closeAppDialog(result) {
+    el.appDialogModal?.classList.remove('open');
+    const resolve = appDialogResolver;
+    appDialogResolver = null;
+    if (resolve) resolve(result);
+  }
+
+  function openAppDialog(opts = {}) {
+    if (appDialogResolver) {
+      closeAppDialog(appDialogMode === 'confirm' ? false : null);
+    }
+    if (!el.appDialogModal) {
+      return Promise.resolve(opts.mode === 'confirm' ? false : (opts.mode === 'prompt' ? null : undefined));
+    }
+    const mode = opts.mode || 'confirm';
+    const variant = DIALOG_ICONS[opts.variant] ? opts.variant : 'info';
+    appDialogMode = mode;
+
+    el.appDialogCard?.setAttribute('data-variant', variant);
+    if (el.appDialogIcon) {
+      el.appDialogIcon.className = `alert-dialog-icon is-${variant}`;
+      el.appDialogIcon.innerHTML = opts.iconHtml || DIALOG_ICONS[variant];
+    }
+    if (el.appDialogTitle) el.appDialogTitle.textContent = opts.title || 'Confirm';
+    if (el.appDialogSubtitle) {
+      el.appDialogSubtitle.textContent = opts.subtitle || '';
+      el.appDialogSubtitle.classList.toggle('hidden', !opts.subtitle);
+    }
+    if (el.appDialogMsg) {
+      if (opts.messageHtml) {
+        el.appDialogMsg.innerHTML = opts.messageHtml;
+      } else {
+        el.appDialogMsg.textContent = opts.message || '';
+      }
+      el.appDialogMsg.classList.toggle('hidden', !opts.message && !opts.messageHtml);
+    }
+
+    const isPrompt = mode === 'prompt';
+    el.appDialogInputWrap?.classList.toggle('hidden', !isPrompt);
+    if (isPrompt && el.appDialogInput) {
+      if (el.appDialogInputLabel) {
+        el.appDialogInputLabel.textContent = opts.inputLabel || '';
+        el.appDialogInputLabel.classList.toggle('hidden', !opts.inputLabel);
+      }
+      el.appDialogInput.value = opts.defaultValue != null ? String(opts.defaultValue) : '';
+      el.appDialogInput.placeholder = opts.placeholder || '';
+      el.appDialogInput.readOnly = Boolean(opts.readOnly);
+    }
+
+    if (el.btnAppDialogCancel) {
+      el.btnAppDialogCancel.textContent = opts.cancelText || 'Cancel';
+      el.btnAppDialogCancel.classList.toggle('hidden', mode === 'alert');
+    }
+    if (el.btnAppDialogConfirm) {
+      el.btnAppDialogConfirm.textContent = opts.confirmText || (mode === 'alert' ? 'OK' : 'Confirm');
+      el.btnAppDialogConfirm.className = variant === 'danger' ? 'btn btn-danger-solid' : 'btn btn-primary';
+    }
+
+    el.appDialogModal.classList.add('open');
+
+    setTimeout(() => {
+      if (isPrompt && el.appDialogInput) {
+        el.appDialogInput.focus();
+        if (opts.selectAll) el.appDialogInput.select();
+      } else if (variant === 'danger' && mode === 'confirm' && el.btnAppDialogCancel) {
+        el.btnAppDialogCancel.focus();
+      } else {
+        el.btnAppDialogConfirm?.focus();
+      }
+    }, 30);
+
+    return new Promise(resolve => {
+      appDialogResolver = resolve;
+    });
+  }
+
+  function showConfirm(opts = {}) {
+    return openAppDialog({ ...opts, mode: 'confirm' }).then(Boolean);
+  }
+
+  function showPrompt(opts = {}) {
+    return openAppDialog({ ...opts, mode: 'prompt' });
+  }
+
+  function showAlert(opts = {}) {
+    return openAppDialog({ ...opts, mode: 'alert', confirmText: opts.okText || 'OK' }).then(() => undefined);
   }
 
   function debounce(fn, ms) {
@@ -1584,7 +1711,19 @@
     try {
       const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(song))));
       const url = window.location.origin + window.location.pathname + '#song=' + encoded;
-      navigator.clipboard.writeText(url).then(() => toast('Share link copied!', 'success')).catch(() => prompt('Copy this share link:', url));
+      navigator.clipboard.writeText(url)
+        .then(() => toast('Share link copied!', 'success'))
+        .catch(() => showPrompt({
+          title: 'Share Chord Sheet',
+          subtitle: 'Copy this link to share the song',
+          message: 'Your browser blocked automatic copying. Copy the link below:',
+          defaultValue: url,
+          confirmText: 'Done',
+          cancelText: 'Close',
+          variant: 'info',
+          readOnly: true,
+          selectAll: true
+        }));
     } catch (e) { toast('Could not generate share link', 'error'); }
   }
 
@@ -2203,7 +2342,15 @@
 
   async function revokeAdminEmail(rawEmail) {
     const email = (rawEmail || '').trim().toLowerCase();
-    if (!email || !db || !isOwnerUser() || !confirm(`Remove delete access for ${email}?`)) return;
+    if (!email || !db || !isOwnerUser()) return;
+    const ok = await showConfirm({
+      title: 'Revoke Delete Access',
+      subtitle: 'Admin permissions',
+      messageHtml: `Remove delete access for <strong>${esc(email)}</strong>? They will no longer be able to delete songs or setlists.`,
+      confirmText: 'Revoke Access',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await db.collection('admins').doc(email).delete();
       toast(`Revoked access for ${email}`, 'info');
@@ -2972,7 +3119,15 @@
 
   async function deleteSong(id, title) {
     if (!requireAdmin('delete songs')) return;
-    if (!db || !id || !confirm(`Delete "${title || 'Untitled'}"?`)) return;
+    if (!db || !id) return;
+    const ok = await showConfirm({
+      title: 'Delete Chord Sheet',
+      subtitle: 'This action cannot be undone',
+      messageHtml: `Permanently delete <strong>"${esc(title || 'Untitled')}"</strong> from your song library?`,
+      confirmText: 'Delete Song',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await db.collection('songs').doc(id).delete();
       toast('Song deleted', 'info');
@@ -3510,7 +3665,15 @@
 
   async function deleteSetlistById(id, title) {
     if (!requireAdmin('delete setlists')) return;
-    if (!db || !id || !confirm(`Delete setlist "${title || 'Untitled'}"?`)) return;
+    if (!db || !id) return;
+    const ok = await showConfirm({
+      title: 'Delete Setlist',
+      subtitle: 'This action cannot be undone',
+      messageHtml: `Permanently delete setlist <strong>"${esc(title || 'Untitled')}"</strong>? Your songs will remain in the library.`,
+      confirmText: 'Delete Setlist',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await db.collection('setlists').doc(id).delete();
       toast('Setlist deleted', 'info');
@@ -4262,6 +4425,23 @@
       updateDirtyState();
     });
 
+    // Custom studio alert / confirm / prompt dialog
+    safeBind('#btn-app-dialog-close', 'click', () => closeAppDialog(appDialogMode === 'confirm' ? false : null));
+    safeBind('#btn-app-dialog-cancel', 'click', () => closeAppDialog(appDialogMode === 'confirm' ? false : null));
+    safeBind('#btn-app-dialog-confirm', 'click', () => {
+      if (appDialogMode === 'prompt') closeAppDialog(el.appDialogInput?.value ?? '');
+      else closeAppDialog(true);
+    });
+    el.appDialogModal?.addEventListener('click', e => {
+      if (e.target === el.appDialogModal) closeAppDialog(appDialogMode === 'confirm' ? false : null);
+    });
+    el.appDialogInput?.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        closeAppDialog(el.appDialogInput.value);
+      }
+    });
+
     // Unsaved changes guard modal
     safeBind('#btn-unsaved-cancel', 'click', closeUnsavedModal);
     safeBind('#btn-unsaved-close', 'click', closeUnsavedModal);
@@ -4452,9 +4632,17 @@
       currentSetlist.songs.forEach(s => { s.played = false; });
       renderSetlistSongs(); syncSetlist(); toast('All songs reset', 'info');
     });
-    el.setlistTitleDisplay?.addEventListener('click', () => {
+    el.setlistTitleDisplay?.addEventListener('click', async () => {
       if (!currentSetlist) return;
-      const next = prompt('Rename setlist:', currentSetlist.title || '');
+      const next = await showPrompt({
+        title: 'Rename Setlist',
+        subtitle: 'Update the name of this gig setlist',
+        defaultValue: currentSetlist.title || '',
+        placeholder: 'Setlist name',
+        confirmText: 'Save Name',
+        variant: 'info',
+        selectAll: true
+      });
       if (next && next.trim()) { currentSetlist.title = next.trim(); el.setlistTitleDisplay.textContent = currentSetlist.title; syncSetlist(); }
     });
     el.setlistSearch?.addEventListener('input', renderSetlistSongs);
@@ -4477,7 +4665,7 @@
     safeBind('#btn-cancel-add-note', 'click', () => el.modalAddNote.classList.remove('open'));
     safeBind('#btn-close-add-note', 'click', () => el.modalAddNote.classList.remove('open'));
 
-    el.setlistSongList?.addEventListener('click', e => {
+    el.setlistSongList?.addEventListener('click', async e => {
       const trig = e.target.closest('.setlist-item-menu-trigger');
       if (trig) {
         e.stopPropagation();
@@ -4495,9 +4683,21 @@
       const openEd = e.target.closest('.btn-open-editor');
       if (openEd) { loadSong(openEd.dataset.songId); return; }
       const del = e.target.closest('.btn-delete');
-      if (del && confirm('Remove from setlist?')) {
-        currentSetlist.songs.splice(parseInt(del.dataset.setlistIdx, 10), 1);
-        renderSetlistSongs(); syncSetlist();
+      if (del) {
+        const idx = parseInt(del.dataset.setlistIdx, 10);
+        const item = currentSetlist?.songs?.[idx];
+        const itemLabel = item?.title || item?.noteTitle || (item?.type === 'note' ? 'this note' : 'this item');
+        const ok = await showConfirm({
+          title: 'Remove from Setlist',
+          subtitle: currentSetlist?.title || 'Setlist',
+          messageHtml: `Remove <strong>"${esc(itemLabel)}"</strong> from this setlist? The chord sheet stays in your library.`,
+          confirmText: 'Remove',
+          variant: 'danger'
+        });
+        if (ok && currentSetlist?.songs?.[idx] === item) {
+          currentSetlist.songs.splice(idx, 1);
+          renderSetlistSongs(); syncSetlist();
+        }
       }
     });
     document.addEventListener('click', e => {
@@ -4604,6 +4804,13 @@
 
     // Global keyboard shortcuts
     document.addEventListener('keydown', e => {
+      if (el.appDialogModal?.classList.contains('open')) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeAppDialog(appDialogMode === 'confirm' ? false : null);
+        }
+        return;
+      }
       if (e.target.closest('.modal-overlay')) {
         if (e.key === 'Escape') {
           pendingLeaveAction = null;

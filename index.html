@@ -32,7 +32,7 @@
   <link rel="apple-touch-icon" href="logo.png?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css?v=20261229p">
+  <link rel="stylesheet" href="styles.css?v=20261229q">
 </head>
 <body>
   <!-- ══════════════════ HOME PORTAL ══════════════════ -->
@@ -1215,11 +1215,16 @@ While my guitar gently weeps"></textarea>
 
   <!-- UNSAVED CHANGES GUARD MODAL -->
   <div class="modal-overlay" id="unsaved-modal">
-    <div class="modal modal-compact">
-      <div class="modal-header">
-        <div>
-          <h2>Unsaved Changes</h2>
-          <p class="modal-subtitle">You have edits that haven't been saved yet</p>
+    <div class="modal modal-compact modal-alert-dialog" data-variant="warning">
+      <div class="modal-header alert-dialog-header">
+        <div class="alert-dialog-head-left">
+          <div class="alert-dialog-icon is-warning" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+          <div>
+            <h2>Unsaved Changes</h2>
+            <p class="modal-subtitle">You have edits that haven't been saved yet</p>
+          </div>
         </div>
         <button type="button" class="modal-close" id="btn-unsaved-close" aria-label="Close">&times;</button>
       </div>
@@ -1305,12 +1310,39 @@ While my guitar gently weeps"></textarea>
     </div>
   </div>
 
+  <!-- CUSTOM STUDIO ALERT / CONFIRM / PROMPT DIALOG -->
+  <div class="modal-overlay modal-overlay-top" id="app-dialog-modal" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title">
+    <div class="modal modal-compact modal-alert-dialog" id="app-dialog-card">
+      <div class="modal-header alert-dialog-header">
+        <div class="alert-dialog-head-left">
+          <div class="alert-dialog-icon" id="app-dialog-icon" aria-hidden="true"></div>
+          <div>
+            <h2 id="app-dialog-title">Confirm Action</h2>
+            <p class="modal-subtitle" id="app-dialog-subtitle"></p>
+          </div>
+        </div>
+        <button type="button" class="modal-close" id="btn-app-dialog-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body alert-dialog-body">
+        <p class="alert-dialog-msg" id="app-dialog-msg"></p>
+        <div class="form-group alert-dialog-input-wrap hidden" id="app-dialog-input-wrap">
+          <label for="app-dialog-input" id="app-dialog-input-label" class="hidden">Value</label>
+          <input type="text" id="app-dialog-input" autocomplete="off">
+        </div>
+      </div>
+      <div class="modal-footer alert-dialog-footer">
+        <button type="button" class="btn btn-ghost" id="btn-app-dialog-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-app-dialog-confirm">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <div id="sidebar-overlay" class="sidebar-overlay"></div>
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="theory-instruments.js?v=20261229p"></script>
-  <script src="importer.js?v=20261229p"></script>
-  <script src="studio-tools.js?v=20261229p"></script>
-  <script src="app.js?v=20261229p"></script>
+  <script src="theory-instruments.js?v=20261229q"></script>
+  <script src="importer.js?v=20261229q"></script>
+  <script src="studio-tools.js?v=20261229q"></script>
+  <script src="app.js?v=20261229q"></script>
 </body>
 </html>
