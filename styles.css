@@ -1915,6 +1915,13 @@ button, input, select, textarea { font-family: inherit; }
   padding: 4px 10px; border-radius: 999px;
   background: var(--accent-primary-soft); color: var(--accent-primary);
   border: 1px solid rgba(255, 90, 38, 0.25);
+  cursor: pointer;
+  user-select: none;
+  transition: all var(--t-fast);
+}
+.insert-indicator-hint:hover {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px rgba(255, 90, 38, 0.25);
 }
 .editor-line.cursor-target {
   box-shadow: inset 2px 0 0 var(--accent-primary);
@@ -1929,6 +1936,11 @@ button, input, select, textarea { font-family: inherit; }
   padding: 0 6px; border-radius: 999px;
   border: 1px solid rgba(255, 90, 38, 0.35);
   pointer-events: none;
+}
+.editor-content.insert-above .editor-line.cursor-target::after {
+  content: 'Insert point ↑';
+  top: -10px;
+  bottom: auto;
 }
 
 /* Clearer Chord-Only / Progression Row */
@@ -6474,4 +6486,52 @@ body:not(.admin-unlocked) #home-screen[data-active-tab="songs"] #btn-home-new { 
 @media (max-width: 520px) {
   .sl-arr-bpm,
   .sl-arr-raga { display: none; }
+}
+
+/* ─── EDITOR INSERT ABOVE / BELOW TOGGLE ─── */
+.insert-dir-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  gap: 2px;
+  flex-shrink: 0;
+}
+.insert-dir-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--t-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.insert-dir-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+}
+.insert-dir-btn.active {
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+  border-color: rgba(249, 115, 22, 0.35);
+}
+.line-insert-above:hover {
+  color: var(--accent-primary) !important;
+  border-color: rgba(249, 115, 22, 0.35) !important;
+}
+@media (max-width: 768px) {
+  .insert-dir-btn {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 0.69rem;
+  }
 }

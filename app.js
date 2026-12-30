@@ -69,6 +69,7 @@
   let selectedLines = new Set();
   let lastSelectedIdx = null;
   let cursorIdx = null;
+  let insertPositionMode = 'below';
   let dragIdx = null;
   let isDragging = false;
   let setlistArrangeMode = false;
@@ -252,6 +253,8 @@
     el.inputCueNote = $('#input-cue-note');
     el.btnCueDelete = $('#btn-cue-delete');
     el.insertIndicatorHint = $('#insert-indicator-hint');
+    el.btnInsertAbove = $('#btn-insert-above');
+    el.btnInsertBelow = $('#btn-insert-below');
     el.appMain = $('#app-main');
     el.tabSplit = $('#tab-split');
     el.btnPreviewCol1 = $('#btn-preview-col-1');
@@ -762,6 +765,7 @@
       const curClass = i === activeCursor ? ' cursor-target' : '';
       const grip = `<span class="line-grip" data-idx="${i}" title="Click to select, drag to reorder">⋮⋮</span>`;
       const actions = `<div class="line-actions">
+        <button type="button" class="line-action-btn line-insert-above" data-idx="${i}" title="Insert blank line above this row"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/><path d="M4 3h16"/></svg></button>
         ${line.type === 'lyric' ? `<button type="button" class="line-action-btn line-to-chords" data-idx="${i}" title="Convert to chord-only line"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>` : ''}
         ${line.type === 'chords' ? `<button type="button" class="line-action-btn line-to-lyric" data-idx="${i}" title="Convert to lyric line"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/></svg></button>` : ''}
         <button type="button" class="line-delete" data-idx="${i}" title="Delete line"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
@@ -831,12 +835,28 @@
     if (activeTab === 'split') renderPreview();
   }
 
+  function setInsertPositionMode(mode) {
+    insertPositionMode = mode === 'above' ? 'above' : 'below';
+    el.editorContent?.classList.toggle('insert-above', insertPositionMode === 'above');
+    if (el.btnInsertAbove) {
+      el.btnInsertAbove.classList.toggle('active', insertPositionMode === 'above');
+      el.btnInsertAbove.setAttribute('aria-pressed', insertPositionMode === 'above' ? 'true' : 'false');
+    }
+    if (el.btnInsertBelow) {
+      el.btnInsertBelow.classList.toggle('active', insertPositionMode === 'below');
+      el.btnInsertBelow.setAttribute('aria-pressed', insertPositionMode === 'below' ? 'true' : 'false');
+    }
+    updateInsertIndicator();
+  }
+
   function updateInsertIndicator() {
+    el.editorContent?.classList.toggle('insert-above', insertPositionMode === 'above');
     if (!el.insertIndicatorHint) return;
     const len = (song.lines || []).length;
     if (!len) { el.insertIndicatorHint.textContent = 'Insert: top of sheet'; return; }
     const pos = getInsertPosition();
-    el.insertIndicatorHint.textContent = `Inserting at row ${pos + 1}`;
+    const dirArrow = insertPositionMode === 'above' ? '↑ Above' : '↓ Below';
+    el.insertIndicatorHint.textContent = `${dirArrow} · row ${pos + 1}`;
   }
 
   // ═══════════════════════════════════════════════════════
@@ -1169,8 +1189,13 @@
   }
 
   function getInsertPosition() {
+    if (insertPositionMode === 'above') {
+      if (selectedLines.size > 0) return Math.min(...selectedLines);
+      if (cursorIdx !== null && cursorIdx >= 0 && cursorIdx < song.lines.length) return cursorIdx;
+      return 0;
+    }
     if (selectedLines.size > 0) return Math.max(...selectedLines) + 1;
-    if (cursorIdx !== null && cursorIdx < song.lines.length) return cursorIdx + 1;
+    if (cursorIdx !== null && cursorIdx >= 0 && cursorIdx < song.lines.length) return cursorIdx + 1;
     return song.lines.length;
   }
 
@@ -1240,6 +1265,18 @@
   }
 
   function onLineActionClick(e) {
+    const insAbove = e.target.closest('.line-insert-above');
+    if (insAbove) {
+      const idx = parseInt(insAbove.dataset.idx, 10);
+      pushUndo();
+      song.lines.splice(idx, 0, { type: 'lyric', text: '', chords: [] });
+      cursorIdx = idx;
+      selectedLines.clear();
+      renderEditor();
+      save();
+      requestAnimationFrame(() => document.querySelector(`.lyric-text[data-idx="${idx}"]`)?.click());
+      return;
+    }
     const delBtn = e.target.closest('.line-delete');
     if (delBtn) {
       pushUndo();
@@ -6077,6 +6114,9 @@
     safeBind('#btn-add-chords', 'click', addChordOnlyLine);
     safeBind('#btn-add-cue', 'click', () => openCueModal(-1));
     safeBind('#btn-add-section', 'click', addSection);
+    safeBind('#btn-insert-above', 'click', () => setInsertPositionMode('above'));
+    safeBind('#btn-insert-below', 'click', () => setInsertPositionMode('below'));
+    safeBind('#insert-indicator-hint', 'click', () => setInsertPositionMode(insertPositionMode === 'above' ? 'below' : 'above'));
     safeBind('#btn-preview-col-1', 'click', () => {
       previewTwoCol = false;
       el.previewContent.classList.remove('two-col');

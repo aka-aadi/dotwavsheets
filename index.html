@@ -32,7 +32,7 @@
   <link rel="apple-touch-icon" href="logo.png?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css?v=20261229ba">
+  <link rel="stylesheet" href="styles.css?v=20261229bb">
 </head>
 <body>
   <datalist id="raga-presets"></datalist>
@@ -679,9 +679,13 @@
             <button type="button" class="btn btn-accent-soft btn-sm" id="btn-add-chords" title="Add chord-only line for Intro, Solo, Riff">+ Chords / Intro</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-add-cue" title="Add Break, Interlude, Instrumental or Pause cue">+ Break / Cue</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-add-section" title="Add section header">+ Section</button>
+            <div class="insert-dir-toggle" role="group" aria-label="Insert position">
+              <button type="button" class="insert-dir-btn" id="btn-insert-above" aria-pressed="false" title="Insert new rows ABOVE the focused row">&#8593; Above</button>
+              <button type="button" class="insert-dir-btn active" id="btn-insert-below" aria-pressed="true" title="Insert new rows BELOW the focused row">&#8595; Below</button>
+            </div>
           </div>
           <div class="toolbar-right">
-            <span class="insert-indicator-hint" id="insert-indicator-hint" title="Click any row to change where new lines are inserted"></span>
+            <span class="insert-indicator-hint" id="insert-indicator-hint" title="Click to toggle inserting above or below the focused row"></span>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-editor-chords" title="Show chord diagrams used in this song">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
               <span>Chord Diagrams</span>
@@ -1473,9 +1477,9 @@ While my guitar gently weeps"></textarea>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
   </div>
 
-  <script src="theory-instruments.js?v=20261229ba"></script>
-  <script src="importer.js?v=20261229ba"></script>
-  <script src="studio-tools.js?v=20261229ba"></script>
-  <script src="app.js?v=20261229ba"></script>
+  <script src="theory-instruments.js?v=20261229bb"></script>
+  <script src="importer.js?v=20261229bb"></script>
+  <script src="studio-tools.js?v=20261229bb"></script>
+  <script src="app.js?v=20261229bb"></script>
 </body>
 </html>

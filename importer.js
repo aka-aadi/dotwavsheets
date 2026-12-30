@@ -520,8 +520,14 @@
       const nextRaw = rawLines[i + 1];
       const nextTrim = nextRaw !== undefined ? nextRaw.trim() : '';
       const hasNextLyric = nextTrim !== '' && !isSectionHeader(nextTrim) && !isChordLine(nextTrim) && !isWatermarkLine(nextTrim) && !/\[[^\]]+\]/.test(nextTrim);
-      const prevWasChord = result.lines.length > 0 && (result.lines[result.lines.length - 1].type === 'chords' || (result.lines[result.lines.length - 1].chords && result.lines[result.lines.length - 1].chords.length > 0));
-      const allowSingle = hasNextLyric || prevWasChord;
+      let prevNonEmpty = null;
+      for (let p = result.lines.length - 1; p >= 0; p--) {
+        if (result.lines[p].type !== 'empty') { prevNonEmpty = result.lines[p]; break; }
+      }
+      const prevWasChord = !!prevNonEmpty && (prevNonEmpty.type === 'chords' || (prevNonEmpty.chords && prevNonEmpty.chords.length > 0));
+      const prevIsSectionOrStart = !prevNonEmpty || prevNonEmpty.type === 'section';
+      const isIsolatedSingleA = trimmed === 'A' && (sawChordAbove || sawChordOnly || sawBracket || prevWasChord || prevIsSectionOrStart || nextTrim === '');
+      const allowSingle = hasNextLyric || prevWasChord || isIsolatedSingleA;
 
       if (isChordLine(rawLine, { allowSingleLetter: allowSingle })) {
         const { body, repeat } = extractRepeatFromLine(rawLine);
