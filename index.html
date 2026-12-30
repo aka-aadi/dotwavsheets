@@ -32,7 +32,7 @@
   <link rel="apple-touch-icon" href="logo.png?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="styles.css?v=20261229ay">
+  <link rel="stylesheet" href="styles.css?v=20261229ba">
 </head>
 <body>
   <datalist id="raga-presets"></datalist>
@@ -444,6 +444,10 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
               <span class="lbl-wide">Reset Played</span>
             </button>
+            <button type="button" class="btn btn-secondary btn-sm btn-arrange-toggle" id="btn-setlist-arrange-toggle" aria-pressed="false" title="Toggle fast arrangement view">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></svg>
+              <span class="arrange-toggle-label">Arrange</span>
+            </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-add-note">+ Note</button>
             <button type="button" class="btn btn-primary btn-sm" id="btn-add-song">+ <span class="lbl-wide">Add&nbsp;</span>Song</button>
           </div>
@@ -452,6 +456,20 @@
     </div>
 
     <main class="setlist-main">
+      <div id="setlist-arrange-bar" class="setlist-arrange-bar hidden" role="region" aria-label="Arrangement tools">
+        <div class="arrange-bar-left">
+          <span class="arrange-mode-pill">Arrange Mode</span>
+          <span id="setlist-arrange-hint" class="arrange-bar-hint">Drag grip, click # to jump slot, or tap a song then its new spot</span>
+          <button type="button" class="btn btn-ghost btn-xs hidden" id="btn-arrange-cancel-pick">Cancel Move</button>
+        </div>
+        <div class="arrange-bar-actions">
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-arrange-undo" disabled title="Undo last reorder">Undo</button>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-arrange-sort-key" title="Sort songs by musical key within each section">By Key</button>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-arrange-sort-bpm" title="Sort songs by tempo (BPM) within each section">By BPM</button>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-arrange-reverse" title="Reverse setlist order">Reverse</button>
+          <button type="button" class="btn btn-primary btn-xs" id="btn-arrange-done">Done</button>
+        </div>
+      </div>
       <div id="setlist-song-list" class="setlist-song-list"></div>
     </main>
   </div>
@@ -1455,9 +1473,9 @@ While my guitar gently weeps"></textarea>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
   </div>
 
-  <script src="theory-instruments.js?v=20261229ay"></script>
-  <script src="importer.js?v=20261229ay"></script>
-  <script src="studio-tools.js?v=20261229ay"></script>
-  <script src="app.js?v=20261229ay"></script>
+  <script src="theory-instruments.js?v=20261229ba"></script>
+  <script src="importer.js?v=20261229ba"></script>
+  <script src="studio-tools.js?v=20261229ba"></script>
+  <script src="app.js?v=20261229ba"></script>
 </body>
 </html>

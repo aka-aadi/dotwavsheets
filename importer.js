@@ -124,7 +124,7 @@
     if (cmd === 'title' || cmd === 't') return { kind: 'meta', meta: { title: val } };
     if (cmd === 'artist' || cmd === 'a' || cmd === 'subtitle' || cmd === 'st') return { kind: 'meta', meta: { artist: val } };
     if (cmd === 'key' || cmd === 'k') {
-      const km = val.match(/^([A-G][#b♯♭]?)(?:\s*(major|minor|maj|min|m))?\b/i);
+      const km = val.match(/^([A-G][#b♯♭]?)(?:\s*(major|minor|maj|min|m))?(?:\s|$)/i);
       if (km) {
         return {
           kind: 'meta',
@@ -161,7 +161,7 @@
   function parseMetaLine(trimmed) {
     const out = {};
     // Key / Scale (supports "Original Key: F Major")
-    const keyMatch = trimmed.match(/^(?:original\s+)?(?:key|scale)\s*[:=-]\s*([A-G][#b♯♭]?)(?:\s*(major|minor|maj|min|m))?\b/i);
+    const keyMatch = trimmed.match(/^(?:original\s+)?(?:key|scale)\s*[:=-]\s*([A-G][#b♯♭]?)(?:\s*(major|minor|maj|min|m))?(?:\s|$)/i);
     if (keyMatch) {
       out.key = keyMatch[1].charAt(0).toUpperCase() + keyMatch[1].slice(1).replace('♯', '#').replace('♭', 'b');
       if (keyMatch[2]) {
@@ -439,6 +439,7 @@
         !isChordLine(first) &&
         !/\[[^\]]+\]/.test(first) &&
         !parseMetaLine(first).isMeta &&
+        !parseChordProDirective(first) &&
         first.length <= 64 &&
         (parseMetaLine(second).isMeta || isChordLine(second, { allowSingleLetter: true }) || isSectionHeader(second))
       ) {

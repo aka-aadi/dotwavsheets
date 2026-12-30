@@ -71,6 +71,9 @@
   let cursorIdx = null;
   let dragIdx = null;
   let isDragging = false;
+  let setlistArrangeMode = false;
+  let arrangeSelectedIdx = null;
+  let arrangeUndoStack = [];
   let homeScrollPos = 0;
   let charWidthCache = null;
   let lastSyncedAt = 0;
@@ -189,11 +192,21 @@
     el.themeSegLight = $('#theme-seg-light');
 
     // Setlist
+    el.setlistScreen = $('#setlist-screen');
     el.setlistTitleDisplay = $('#setlist-title-display');
     el.setlistProgressText = $('#setlist-progress-text');
     el.setlistSongList = $('#setlist-song-list');
     el.setlistSearch = $('#setlist-search');
     el.btnSetlistSearchClear = $('#btn-setlist-search-clear');
+    el.btnSetlistArrangeToggle = $('#btn-setlist-arrange-toggle');
+    el.setlistArrangeBar = $('#setlist-arrange-bar');
+    el.setlistArrangeHint = $('#setlist-arrange-hint');
+    el.btnArrangeCancelPick = $('#btn-arrange-cancel-pick');
+    el.btnArrangeUndo = $('#btn-arrange-undo');
+    el.btnArrangeSortKey = $('#btn-arrange-sort-key');
+    el.btnArrangeSortBpm = $('#btn-arrange-sort-bpm');
+    el.btnArrangeReverse = $('#btn-arrange-reverse');
+    el.btnArrangeDone = $('#btn-arrange-done');
     el.addSongModal = $('#add-song-modal');
     el.addSongModalCard = $('#add-song-modal-card');
     el.addSongTabPick = $('#add-song-tab-pick');
@@ -1575,7 +1588,7 @@
   function normalizeKeyAndMode(rawScale, fallbackKey = 'C', fallbackMode = 'major') {
     const s = String(rawScale || '').trim().replace(/♯/g, '#').replace(/♭/g, 'b');
     if (!s) return { key: fallbackKey, keyMode: fallbackMode };
-    const m = s.match(/^([A-Ga-g][#b]?)(?:\s*(major|minor|maj|min|m))?\b/i);
+    const m = s.match(/^([A-Ga-g][#b]?)(?:\s*(major|minor|maj|min|m))?(?:\s|$)/i);
     if (!m) return { key: fallbackKey, keyMode: fallbackMode };
     const rootRaw = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
     const pc = noteIndex(rootRaw);
@@ -4037,12 +4050,213 @@
     });
   }
 
+  function pushArrangeUndo() {
+    if (!currentSetlist?.songs) return;
+    arrangeUndoStack.push(currentSetlist.songs.map(it => ({ ...it })));
+    if (arrangeUndoStack.length > 30) arrangeUndoStack.shift();
+    updateArrangeBarUI();
+  }
+
+  function undoArrange() {
+    if (!arrangeUndoStack.length || !currentSetlist) return;
+    currentSetlist.songs = arrangeUndoStack.pop();
+    arrangeSelectedIdx = null;
+    renderSetlistSongs();
+    syncSetlist();
+    updateArrangeBarUI();
+    toast('Order undone', 'info');
+  }
+
+  function moveSetlistItemToIndex(fromIdx, toIdx) {
+    const arr = currentSetlist?.songs;
+    if (!arr || fromIdx < 0 || fromIdx >= arr.length || toIdx < 0 || toIdx >= arr.length || fromIdx === toIdx) return;
+    pushArrangeUndo();
+    const [moved] = arr.splice(fromIdx, 1);
+    arr.splice(toIdx, 0, moved);
+    arrangeSelectedIdx = null;
+    renderSetlistSongs();
+    syncSetlist();
+  }
+
+  function updateArrangeBarUI() {
+    const on = !!setlistArrangeMode;
+    el.setlistScreen?.classList.toggle('arrange-mode', on);
+    el.setlistSongList?.classList.toggle('arrange-mode', on);
+    el.setlistArrangeBar?.classList.toggle('hidden', !on);
+    if (el.btnSetlistArrangeToggle) {
+      el.btnSetlistArrangeToggle.classList.toggle('active', on);
+      el.btnSetlistArrangeToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      const lbl = el.btnSetlistArrangeToggle.querySelector('.arrange-toggle-label');
+      if (lbl) lbl.textContent = on ? 'Done' : 'Arrange';
+    }
+    if (el.btnArrangeUndo) {
+      el.btnArrangeUndo.disabled = arrangeUndoStack.length === 0;
+    }
+    if (!on || !el.setlistArrangeHint) return;
+    const q = (el.setlistSearch?.value || '').trim();
+    const selItem = arrangeSelectedIdx !== null ? currentSetlist?.songs?.[arrangeSelectedIdx] : null;
+    if (q) {
+      el.setlistArrangeHint.textContent = 'Clear search to drag-reorder — slot numbers still jump to exact position';
+      el.btnArrangeCancelPick?.classList.add('hidden');
+    } else if (selItem) {
+      const selSong = isSetlistNote(selItem) ? null : allSongs.find(s => s.id === selItem.id);
+      const selTitle = isSetlistNote(selItem) ? (selItem.text || 'Note') : (selSong?.title || 'Untitled');
+      el.setlistArrangeHint.textContent = `Moving #${arrangeSelectedIdx + 1} "${selTitle}" — tap any item to place there, or use ↑/↓`;
+      el.btnArrangeCancelPick?.classList.remove('hidden');
+    } else {
+      el.setlistArrangeHint.textContent = 'Drag grip, click # to jump slot, or tap a song then its new spot';
+      el.btnArrangeCancelPick?.classList.add('hidden');
+    }
+  }
+
+  function setSetlistArrangeMode(on) {
+    setlistArrangeMode = !!on;
+    arrangeSelectedIdx = null;
+    if (setlistArrangeMode && el.setlistSearch?.value.trim()) {
+      el.setlistSearch.value = '';
+      el.btnSetlistSearchClear?.classList.add('hidden');
+    }
+    updateArrangeBarUI();
+    renderSetlistSongs();
+  }
+
+  function updateArrangeNumbersLive() {
+    Array.from(el.setlistSongList.children).forEach((child, pos) => {
+      const badge = child.querySelector('.sl-arr-pos');
+      if (badge) badge.textContent = String(pos + 1).padStart(2, '0');
+    });
+  }
+
+  function sortSetlistSectionAware(compareFn, label) {
+    const arr = currentSetlist?.songs;
+    if (!arr || arr.length < 2) return;
+    pushArrangeUndo();
+    const result = [];
+    let segment = [];
+    const flush = () => {
+      if (segment.length > 1) {
+        segment.sort((a, b) => {
+          const sa = allSongs.find(s => s.id === a.id) || {};
+          const sb = allSongs.find(s => s.id === b.id) || {};
+          return compareFn(sa, sb);
+        });
+      }
+      result.push(...segment);
+      segment = [];
+    };
+    arr.forEach(it => {
+      if (isSetlistNote(it)) {
+        flush();
+        result.push(it);
+      } else {
+        segment.push(it);
+      }
+    });
+    flush();
+    currentSetlist.songs = result;
+    arrangeSelectedIdx = null;
+    renderSetlistSongs();
+    syncSetlist();
+    toast(label, 'success');
+  }
+
+  function reverseSetlistOrder() {
+    const arr = currentSetlist?.songs;
+    if (!arr || arr.length < 2) return;
+    pushArrangeUndo();
+    currentSetlist.songs = arr.slice().reverse();
+    arrangeSelectedIdx = null;
+    renderSetlistSongs();
+    syncSetlist();
+    toast('Setlist order reversed', 'info');
+  }
+
+  function attachArrangeTouchDrag(gripEl, itemEl) {
+    if (!gripEl || !itemEl) return;
+    gripEl.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || !currentSetlist?.songs) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const scroller = el.setlistSongList.closest('.setlist-main');
+      const rect = itemEl.getBoundingClientRect();
+      const offsetY = e.clientY - rect.top;
+      const originOrder = currentSetlist.songs.map(it => ({ ...it }));
+      const originIdxList = Array.from(el.setlistSongList.children).map(c => c.dataset.idx).join(',');
+      isDragging = true;
+      itemEl.classList.add('dragging');
+
+      const ghost = itemEl.cloneNode(true);
+      ghost.classList.remove('dragging');
+      ghost.classList.add('sl-arr-touch-ghost');
+      ghost.style.width = `${rect.width}px`;
+      ghost.style.height = `${rect.height}px`;
+      ghost.style.left = `${rect.left}px`;
+      ghost.style.top = `${rect.top}px`;
+      document.body.appendChild(ghost);
+
+      const onMove = (ev) => {
+        ev.preventDefault();
+        ghost.style.top = `${ev.clientY - offsetY}px`;
+        if (scroller) {
+          const sRect = scroller.getBoundingClientRect();
+          if (ev.clientY < sRect.top + 64) scroller.scrollTop -= 12;
+          else if (ev.clientY > sRect.bottom - 64) scroller.scrollTop += 12;
+        }
+        const hit = document.elementsFromPoint(ev.clientX, ev.clientY).find(n => {
+          const card = n.closest?.('.setlist-item');
+          return card && card !== itemEl && card.parentElement === el.setlistSongList;
+        });
+        const target = hit ? hit.closest('.setlist-item') : null;
+        if (target) {
+          const kids = Array.from(el.setlistSongList.children);
+          const dragPos = kids.indexOf(itemEl);
+          const targetPos = kids.indexOf(target);
+          if (dragPos !== -1 && targetPos !== -1 && dragPos !== targetPos) {
+            el.setlistSongList.insertBefore(itemEl, dragPos < targetPos ? target.nextSibling : target);
+            updateArrangeNumbersLive();
+          }
+        }
+      };
+
+      const finish = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        ghost.remove();
+        itemEl.classList.remove('dragging');
+        isDragging = false;
+        const newIdxList = Array.from(el.setlistSongList.children).map(c => c.dataset.idx).join(',');
+        if (newIdxList !== originIdxList) {
+          arrangeUndoStack.push(originOrder);
+          if (arrangeUndoStack.length > 30) arrangeUndoStack.shift();
+          currentSetlist.songs = Array.from(el.setlistSongList.children)
+            .map(c => originOrder[parseInt(c.dataset.idx, 10)])
+            .filter(Boolean);
+          arrangeSelectedIdx = null;
+          syncSetlist();
+          renderSetlistSongs();
+          updateArrangeBarUI();
+        } else {
+          updateArrangeNumbersLive();
+        }
+      };
+
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    });
+  }
+
   function loadSetlist(id, data, pushState = true) {
     currentSetlistId = id;
     currentSetlist = data;
+    setlistArrangeMode = false;
+    arrangeSelectedIdx = null;
+    arrangeUndoStack = [];
     el.setlistTitleDisplay.textContent = data.title || 'Setlist';
     if (el.setlistSearch) el.setlistSearch.value = '';
     if (el.btnSetlistSearchClear) el.btnSetlistSearchClear.classList.add('hidden');
+    updateArrangeBarUI();
     updateSetlistDateUI();
     renderSetlistSongs();
     showScreen('setlist', pushState);
@@ -4060,6 +4274,7 @@
   }
 
   function renderSetlistSongs() {
+    updateArrangeBarUI();
     el.setlistSongList.innerHTML = '';
     const items = currentSetlist?.songs || [];
     const totalSongs = items.filter(it => !isSetlistNote(it) && it.id).length;
@@ -4084,6 +4299,8 @@
     }
 
     let rendered = 0;
+    let dragOriginOrder = null;
+    let dragOriginIdxStr = '';
     items.forEach((sls, i) => {
       const isNote = isSetlistNote(sls);
       const songData = isNote ? null : allSongs.find(s => s.id === sls.id);
@@ -4098,7 +4315,6 @@
       rendered++;
 
       const item = document.createElement('div');
-      item.className = 'setlist-item' + (sls.played ? ' played' : '') + (isNote ? ' note' : '');
       item.dataset.idx = i;
 
       const moreSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>';
@@ -4106,67 +4322,188 @@
       const dnSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>';
       const editSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
       const delSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>';
-      if (isNote) {
-        item.innerHTML = `
-          <div class="setlist-item-grip">⋮⋮</div>
-          <div class="setlist-item-info"><span class="setlist-item-title">${esc(sls.text || 'Note')}</span></div>
-          <button type="button" class="setlist-item-menu-trigger" data-setlist-idx="${i}" aria-label="Menu">${moreSvg}</button>
-          <div class="setlist-item-actions-popup" id="item-menu-${i}">
-            <button type="button" class="btn-move-up" data-setlist-idx="${i}">${upSvg} Move Up</button>
-            <button type="button" class="btn-move-down" data-setlist-idx="${i}">${dnSvg} Move Down</button>
-            <button type="button" class="btn-edit-note" data-setlist-idx="${i}">${editSvg} Edit Note</button>
-            <button type="button" class="btn-delete" data-setlist-idx="${i}">${delSvg} Remove</button>
-          </div>`;
-      } else {
-        const slRaga = resolveSongRaga(songData);
-        const slRagaTitle = slRaga
-          ? (slRaga.source === 'chords' ? 'Detected from song chords' : (slRaga.source === 'key' ? 'From song key scale' : 'Verified raga'))
-          : '';
-        item.innerHTML = `
-          <div class="setlist-item-grip">⋮⋮</div>
-          <div class="setlist-item-checkbox ${sls.played ? 'checked' : ''}">${sls.played ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}</div>
-          <div class="setlist-item-body">
-            <div class="setlist-item-info">
-              <span class="setlist-item-title">${esc(songData.title || 'Untitled')}</span>
-              <span class="setlist-item-subtitle">${esc(songData.artist || 'Unknown')}</span>
-              <div class="setlist-item-key-row">
-                <span class="setlist-item-meta" title="Key / Scale">${esc(songData.key || 'C')}${songData.keyMode === 'minor' ? 'm' : ''}</span>
-                <span class="sl-ts-tag" title="Time Signature">${esc(songData.timeSignature || '4/4')}</span>
+      const xSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+      if (setlistArrangeMode) {
+        const isSel = arrangeSelectedIdx === i;
+        const isTarget = arrangeSelectedIdx !== null && arrangeSelectedIdx !== i;
+        item.className = 'setlist-item sl-arrange-item' + (sls.played ? ' played' : '') + (isNote ? ' note' : '') + (isSel ? ' sl-arr-selected' : '') + (isTarget ? ' sl-arr-pick-target' : '');
+        const posLabel = String(i + 1).padStart(2, '0');
+        const placeHint = isTarget ? '<span class="sl-arr-place-hint">Move here</span>' : '';
+        if (isNote) {
+          item.innerHTML = `
+            <div class="sl-arr-grip" title="Drag to reorder">⋮⋮</div>
+            <button type="button" class="sl-arr-pos" data-setlist-idx="${i}" title="Click to jump to a slot number">${posLabel}</button>
+            <div class="sl-arr-main"><span class="sl-arr-title" title="${esc(sls.text || 'Note')}">${esc(sls.text || 'Note')}</span></div>
+            ${placeHint}
+            <div class="sl-arr-actions">
+              <button type="button" class="sl-arr-btn btn-edit-note" data-setlist-idx="${i}" title="Edit Note" aria-label="Edit Note">${editSvg}</button>
+              <button type="button" class="sl-arr-btn btn-move-up" data-setlist-idx="${i}" ${i === 0 ? 'disabled' : ''} title="Move Up" aria-label="Move Up">${upSvg}</button>
+              <button type="button" class="sl-arr-btn btn-move-down" data-setlist-idx="${i}" ${i === items.length - 1 ? 'disabled' : ''} title="Move Down" aria-label="Move Down">${dnSvg}</button>
+              <button type="button" class="sl-arr-btn btn-delete" data-setlist-idx="${i}" title="Remove" aria-label="Remove">${xSvg}</button>
+            </div>`;
+        } else {
+          const slRaga = resolveSongRaga(songData);
+          item.innerHTML = `
+            <div class="sl-arr-grip" title="Drag to reorder">⋮⋮</div>
+            <button type="button" class="sl-arr-pos" data-setlist-idx="${i}" title="Click to jump to a slot number">${posLabel}</button>
+            <div class="sl-arr-main">
+              <span class="sl-arr-title" title="${esc(songData.title || 'Untitled')}">${esc(songData.title || 'Untitled')}</span>
+              <div class="sl-arr-meta">
+                <span class="sl-arr-key">${esc(songData.key || 'C')}${songData.keyMode === 'minor' ? 'm' : ''}</span>
+                ${songData.timeSignature ? `<span class="sl-arr-ts">${esc(songData.timeSignature)}</span>` : ''}
+                ${songData.tempo ? `<span class="sl-arr-bpm">${esc(String(songData.tempo))}</span>` : ''}
+                ${slRaga ? `<span class="sl-arr-raga">${esc(slRaga.name)}</span>` : ''}
               </div>
             </div>
-            ${slRaga ? `<div class="setlist-item-badges"><span class="sl-raga-tag" title="${esc(slRagaTitle)}">${esc(slRaga.name)}</span></div>` : ''}
-          </div>
-          <button type="button" class="setlist-item-menu-trigger" data-setlist-idx="${i}" aria-label="Menu">${moreSvg}</button>
-          <div class="setlist-item-actions-popup" id="item-menu-${i}">
-            <button type="button" class="btn-move-up" data-setlist-idx="${i}">${upSvg} Move Up</button>
-            <button type="button" class="btn-move-down" data-setlist-idx="${i}">${dnSvg} Move Down</button>
-            <button type="button" class="btn-open-editor" data-song-id="${esc(songData.id)}">${editSvg} Edit Sheet</button>
-            <button type="button" class="btn-delete" data-setlist-idx="${i}">${delSvg} Remove</button>
-          </div>`;
-        item.querySelector('.setlist-item-checkbox')?.addEventListener('click', (e) => { e.stopPropagation(); toggleSongPlayed(i); });
-      }
+            ${placeHint}
+            <div class="sl-arr-actions">
+              <button type="button" class="sl-arr-btn btn-move-up" data-setlist-idx="${i}" ${i === 0 ? 'disabled' : ''} title="Move Up" aria-label="Move Up">${upSvg}</button>
+              <button type="button" class="sl-arr-btn btn-move-down" data-setlist-idx="${i}" ${i === items.length - 1 ? 'disabled' : ''} title="Move Down" aria-label="Move Down">${dnSvg}</button>
+              <button type="button" class="sl-arr-btn btn-delete" data-setlist-idx="${i}" title="Remove" aria-label="Remove">${xSvg}</button>
+            </div>`;
+        }
 
-      item.addEventListener('click', (e) => {
-        if (e.target.closest('.setlist-item-checkbox, .setlist-item-menu-trigger, .setlist-item-actions-popup')) return;
-        startPerformance(i);
-      });
+        const posBtn = item.querySelector('.sl-arr-pos');
+        posBtn?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.className = 'sl-arr-pos-input';
+          inp.min = '1';
+          inp.max = String(items.length);
+          inp.value = String(i + 1);
+          inp.setAttribute('aria-label', 'Jump to slot number');
+          posBtn.replaceWith(inp);
+          inp.focus();
+          inp.select();
+          let committed = false;
+          const commit = () => {
+            if (committed) return;
+            committed = true;
+            const raw = parseInt(inp.value, 10);
+            if (!isNaN(raw)) {
+              const targetIdx = Math.max(1, Math.min(items.length, raw)) - 1;
+              if (targetIdx !== i) {
+                moveSetlistItemToIndex(i, targetIdx);
+                return;
+              }
+            }
+            renderSetlistSongs();
+          };
+          inp.addEventListener('keydown', (ke) => {
+            if (ke.key === 'Enter') { ke.preventDefault(); commit(); }
+            else if (ke.key === 'Escape') { committed = true; renderSetlistSongs(); }
+          });
+          inp.addEventListener('blur', commit);
+        });
+
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('.sl-arr-grip, .sl-arr-pos, .sl-arr-pos-input, button')) return;
+          if (q) return;
+          if (arrangeSelectedIdx === null) {
+            arrangeSelectedIdx = i;
+            renderSetlistSongs();
+            updateArrangeBarUI();
+          } else if (arrangeSelectedIdx === i) {
+            arrangeSelectedIdx = null;
+            renderSetlistSongs();
+            updateArrangeBarUI();
+          } else {
+            moveSetlistItemToIndex(arrangeSelectedIdx, i);
+          }
+        });
+
+        if (!q) attachArrangeTouchDrag(item.querySelector('.sl-arr-grip'), item);
+      } else {
+        item.className = 'setlist-item' + (sls.played ? ' played' : '') + (isNote ? ' note' : '');
+        if (isNote) {
+          item.innerHTML = `
+            <div class="setlist-item-grip">⋮⋮</div>
+            <div class="setlist-item-info"><span class="setlist-item-title">${esc(sls.text || 'Note')}</span></div>
+            <button type="button" class="setlist-item-menu-trigger" data-setlist-idx="${i}" aria-label="Menu">${moreSvg}</button>
+            <div class="setlist-item-actions-popup" id="item-menu-${i}">
+              <button type="button" class="btn-move-up" data-setlist-idx="${i}">${upSvg} Move Up</button>
+              <button type="button" class="btn-move-down" data-setlist-idx="${i}">${dnSvg} Move Down</button>
+              <button type="button" class="btn-edit-note" data-setlist-idx="${i}">${editSvg} Edit Note</button>
+              <button type="button" class="btn-delete" data-setlist-idx="${i}">${delSvg} Remove</button>
+            </div>`;
+        } else {
+          const slRaga = resolveSongRaga(songData);
+          const slRagaTitle = slRaga
+            ? (slRaga.source === 'chords' ? 'Detected from song chords' : (slRaga.source === 'key' ? 'From song key scale' : 'Verified raga'))
+            : '';
+          item.innerHTML = `
+            <div class="setlist-item-grip">⋮⋮</div>
+            <div class="setlist-item-checkbox ${sls.played ? 'checked' : ''}">${sls.played ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}</div>
+            <div class="setlist-item-body">
+              <div class="setlist-item-info">
+                <span class="setlist-item-title">${esc(songData.title || 'Untitled')}</span>
+                <span class="setlist-item-subtitle">${esc(songData.artist || 'Unknown')}</span>
+                <div class="setlist-item-key-row">
+                  <span class="setlist-item-meta" title="Key / Scale">${esc(songData.key || 'C')}${songData.keyMode === 'minor' ? 'm' : ''}</span>
+                  <span class="sl-ts-tag" title="Time Signature">${esc(songData.timeSignature || '4/4')}</span>
+                </div>
+              </div>
+              ${slRaga ? `<div class="setlist-item-badges"><span class="sl-raga-tag" title="${esc(slRagaTitle)}">${esc(slRaga.name)}</span></div>` : ''}
+            </div>
+            <button type="button" class="setlist-item-menu-trigger" data-setlist-idx="${i}" aria-label="Menu">${moreSvg}</button>
+            <div class="setlist-item-actions-popup" id="item-menu-${i}">
+              <button type="button" class="btn-move-up" data-setlist-idx="${i}">${upSvg} Move Up</button>
+              <button type="button" class="btn-move-down" data-setlist-idx="${i}">${dnSvg} Move Down</button>
+              <button type="button" class="btn-open-editor" data-song-id="${esc(songData.id)}">${editSvg} Edit Sheet</button>
+              <button type="button" class="btn-delete" data-setlist-idx="${i}">${delSvg} Remove</button>
+            </div>`;
+          item.querySelector('.setlist-item-checkbox')?.addEventListener('click', (e) => { e.stopPropagation(); toggleSongPlayed(i); });
+        }
+
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('.setlist-item-checkbox, .setlist-item-menu-trigger, .setlist-item-actions-popup')) return;
+          startPerformance(i);
+        });
+      }
 
       // Desktop drag-and-drop only when unfiltered
       if (!q) {
         item.draggable = true;
-        item.addEventListener('dragstart', () => { isDragging = true; item.classList.add('dragging'); });
+        item.addEventListener('dragstart', () => {
+          isDragging = true;
+          dragOriginOrder = currentSetlist.songs.map(it => ({ ...it }));
+          dragOriginIdxStr = Array.from(el.setlistSongList.children).map(c => c.dataset.idx).join(',');
+          item.classList.add('dragging');
+        });
         item.addEventListener('dragover', (e) => {
           e.preventDefault();
           const dragging = el.setlistSongList.querySelector('.dragging');
           if (!dragging || dragging === item) return;
-          const rect = item.getBoundingClientRect();
-          el.setlistSongList.insertBefore(dragging, e.clientY < rect.top + rect.height / 2 ? item : item.nextSibling);
+          if (setlistArrangeMode) {
+            const kids = Array.from(el.setlistSongList.children);
+            const dragPos = kids.indexOf(dragging);
+            const targetPos = kids.indexOf(item);
+            if (dragPos !== -1 && targetPos !== -1 && dragPos !== targetPos) {
+              el.setlistSongList.insertBefore(dragging, dragPos < targetPos ? item.nextSibling : item);
+              updateArrangeNumbersLive();
+            }
+          } else {
+            const rect = item.getBoundingClientRect();
+            el.setlistSongList.insertBefore(dragging, e.clientY < rect.top + rect.height / 2 ? item : item.nextSibling);
+          }
         });
         item.addEventListener('dragend', () => {
           isDragging = false;
           item.classList.remove('dragging');
-          currentSetlist.songs = Array.from(el.setlistSongList.children).map(c => currentSetlist.songs[parseInt(c.dataset.idx, 10)]).filter(Boolean);
-          syncSetlist();
+          const newIdxStr = Array.from(el.setlistSongList.children).map(c => c.dataset.idx).join(',');
+          const srcOrder = dragOriginOrder || currentSetlist.songs;
+          if (!setlistArrangeMode || newIdxStr !== dragOriginIdxStr) {
+            if (setlistArrangeMode && dragOriginOrder) {
+              arrangeUndoStack.push(dragOriginOrder);
+              if (arrangeUndoStack.length > 30) arrangeUndoStack.shift();
+            }
+            currentSetlist.songs = Array.from(el.setlistSongList.children).map(c => srcOrder[parseInt(c.dataset.idx, 10)]).filter(Boolean);
+            arrangeSelectedIdx = null;
+            syncSetlist();
+          }
+          dragOriginOrder = null;
           renderSetlistSongs();
         });
       }
@@ -4232,7 +4569,9 @@
   function moveSetlistItem(idx, dir) {
     const target = idx + dir;
     if (!currentSetlist?.songs || target < 0 || target >= currentSetlist.songs.length) return;
+    if (setlistArrangeMode) pushArrangeUndo();
     [currentSetlist.songs[idx], currentSetlist.songs[target]] = [currentSetlist.songs[target], currentSetlist.songs[idx]];
+    if (setlistArrangeMode && arrangeSelectedIdx === idx) arrangeSelectedIdx = target;
     renderSetlistSongs();
     syncSetlist();
   }
@@ -4726,6 +5065,7 @@
       };
       undoStack = []; redoStack = []; updateUndoButtons();
       syncMetaInputs();
+      updateTransposeDisplay();
       switchTab('edit');
       showScreen('editor');
       save();
@@ -6114,6 +6454,57 @@
     safeBind('#btn-cancel-add-note', 'click', () => el.modalAddNote.classList.remove('open'));
     safeBind('#btn-close-add-note', 'click', () => el.modalAddNote.classList.remove('open'));
 
+    safeBind('#btn-setlist-arrange-toggle', 'click', () => setSetlistArrangeMode(!setlistArrangeMode));
+    safeBind('#btn-arrange-done', 'click', () => setSetlistArrangeMode(false));
+    safeBind('#btn-arrange-cancel-pick', 'click', () => { arrangeSelectedIdx = null; renderSetlistSongs(); updateArrangeBarUI(); });
+    safeBind('#btn-arrange-undo', 'click', undoArrange);
+    safeBind('#btn-arrange-sort-key', 'click', () => {
+      sortSetlistSectionAware((a, b) => {
+        const ka = noteIndex(a.key || '');
+        const kb = noteIndex(b.key || '');
+        const oa = ka === -1 ? 99 : ka;
+        const ob = kb === -1 ? 99 : kb;
+        if (oa !== ob) return oa - ob;
+        const ma = a.keyMode === 'minor' ? 1 : 0;
+        const mb = b.keyMode === 'minor' ? 1 : 0;
+        if (ma !== mb) return ma - mb;
+        return String(a.title || '').localeCompare(String(b.title || ''));
+      }, 'Sorted by key within each section');
+    });
+    safeBind('#btn-arrange-sort-bpm', 'click', () => {
+      sortSetlistSectionAware((a, b) => {
+        const ta = parseInt(a.tempo, 10) || 9999;
+        const tb = parseInt(b.tempo, 10) || 9999;
+        if (ta !== tb) return ta - tb;
+        return String(a.title || '').localeCompare(String(b.title || ''));
+      }, 'Sorted by BPM within each section');
+    });
+    safeBind('#btn-arrange-reverse', 'click', reverseSetlistOrder);
+
+    document.addEventListener('keydown', (e) => {
+      if (currentScreen !== 'setlist' || !setlistArrangeMode) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+      if (e.key === 'Escape') {
+        if (arrangeSelectedIdx !== null) {
+          arrangeSelectedIdx = null;
+          renderSetlistSongs();
+          updateArrangeBarUI();
+        } else {
+          setSetlistArrangeMode(false);
+        }
+      } else if (e.key === 'ArrowUp' && arrangeSelectedIdx !== null) {
+        e.preventDefault();
+        moveSetlistItem(arrangeSelectedIdx, -1);
+      } else if (e.key === 'ArrowDown' && arrangeSelectedIdx !== null) {
+        e.preventDefault();
+        moveSetlistItem(arrangeSelectedIdx, 1);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undoArrange();
+      }
+    });
+
     el.setlistSongList?.addEventListener('click', async e => {
       const trig = e.target.closest('.setlist-item-menu-trigger');
       if (trig) {
@@ -6144,7 +6535,9 @@
           variant: 'danger'
         });
         if (ok && currentSetlist?.songs?.[idx] === item) {
+          if (setlistArrangeMode) pushArrangeUndo();
           currentSetlist.songs.splice(idx, 1);
+          arrangeSelectedIdx = null;
           renderSetlistSongs(); syncSetlist();
         }
       }
@@ -6315,7 +6708,8 @@
       pull = null;
       if (e.touches.length !== 1 || !canPullScreen()) return;
       if (Date.now() - lastScrollTs < 650) return; // user just momentum-scrolled up to the top
-      if (e.target.closest('.modal-overlay, button, a, input, select, textarea, .home-sidebar, .setlist-item-grip, .songs-filter-bar, .home-topbar')) return;
+      if (e.target.closest('.modal-overlay, button, a, input, select, textarea, .home-sidebar, .setlist-item-grip, .sl-arr-grip, .setlist-arrange-bar, .songs-filter-bar, .home-topbar')) return;
+      if (currentScreen === 'setlist' && setlistArrangeMode && e.target.closest('#setlist-song-list')) return;
       const scroller = currentScreen === 'home' ? el.homeMain : el.setlistSongList?.closest('.setlist-main');
       if (!scroller || scroller.scrollTop > 1) return;
       // Ensure no nested scrollable element under the finger is scrolled down
