@@ -38,6 +38,10 @@
     try {
       firebase.initializeApp(firebaseConfig);
       db = firebase.firestore();
+      try {
+        db.settings({ cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED });
+      } catch (_) {}
+      db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
       if (firebase.auth) auth = firebase.auth();
       if (firebase.analytics) firebase.analytics();
       db.collection('_health').doc('status').get().catch(e => {
@@ -2839,8 +2843,8 @@
     showScreen('editor', false);
     const token = routeToken;
     let data = allSongs.find(s => s.id === songId);
-    if (!data && db) {
-      try { const d = await db.collection('songs').doc(songId).get(); if (d.exists) data = d.data(); } catch (_) {}
+    if ((!data || !Array.isArray(data.lines)) && db) {
+      try { const d = await db.collection('songs').doc(songId).get(); if (d.exists) data = { id: songId, ...d.data() }; } catch (_) {}
     }
     if (token !== routeToken) return;
     if (!data) {
@@ -3478,31 +3482,178 @@
   }
   const debouncedSync = debounce(syncToCloud, 3500);
 
+  const SONGS_CACHE_KEY = 'dotwav-cache-songs-v1';
+  const SETLISTS_CACHE_KEY = 'dotwav-cache-setlists-v1';
   let songsUnsub = null;
   let songsLoaded = false;
+  let songsRenderedOnce = false;
+  let songsCachedCompact = false;
+  let lastSongsRenderSig = '';
   let setlistsUnsub = null;
+  let setlistsRenderedOnce = false;
+  let lastSetlistsRenderSig = '';
+
+  function normalizeTimestampForCache(ts) {
+    if (!ts) return null;
+    if (typeof ts.seconds === 'number') return { seconds: ts.seconds };
+    if (typeof ts.toMillis === 'function') return { seconds: Math.floor(ts.toMillis() / 1000) };
+    if (typeof ts._seconds === 'number') return { seconds: ts._seconds };
+    return null;
+  }
+
+  function serializeDocForCache(doc, compact = false) {
+    if (!doc) return null;
+    const out = {
+      id: doc.id || '',
+      title: doc.title || '',
+      artist: doc.artist || '',
+      key: doc.key || 'C',
+      keyMode: doc.keyMode || 'major',
+      tempo: doc.tempo || 120,
+      timeSignature: doc.timeSignature || '',
+      capo: parseInt(doc.capo, 10) || 0,
+      raga: doc.raga || '',
+      ragaAroh: doc.ragaAroh || '',
+      ragaAvaroh: doc.ragaAvaroh || '',
+      updatedAt: normalizeTimestampForCache(doc.updatedAt)
+    };
+    if (!compact && Array.isArray(doc.lines)) out.lines = doc.lines;
+    return out;
+  }
+
+  function serializeSetlistForCache(sl) {
+    if (!sl) return null;
+    return {
+      ...sl,
+      updatedAt: normalizeTimestampForCache(sl.updatedAt)
+    };
+  }
+
+  function computeSongSig(s) {
+    if (!s) return '';
+    const ts = normalizeTimestampForCache(s.updatedAt)?.seconds ?? '';
+    return [
+      s.id || '', ts, s.title || '', s.artist || '', s.key || '', s.keyMode || '',
+      s.tempo || '', s.timeSignature || '', s.capo || 0, s.raga || '',
+      s.ragaAroh || '', s.ragaAvaroh || '', Array.isArray(s.lines) ? s.lines.length : 'c'
+    ].join('|');
+  }
+
+  function computeSongsSig(list) {
+    return `${(list || []).length}::${(list || []).map(computeSongSig).join('||')}`;
+  }
+
+  function computeSetlistsSig(list) {
+    return `${(list || []).length}::${(list || []).map(sl => {
+      const ts = normalizeTimestampForCache(sl.updatedAt)?.seconds ?? '';
+      return [sl.id || '', ts, sl.title || '', (sl.songs || []).length, sl.showDate || '', sl.callTime || '', sl.venue || ''].join('|');
+    }).join('||')}`;
+  }
+
+  function persistSongsCache(list) {
+    try {
+      const full = (list || []).map(d => serializeDocForCache(d, false));
+      localStorage.setItem(SONGS_CACHE_KEY, JSON.stringify({ compact: false, items: full }));
+      songsCachedCompact = false;
+    } catch (_) {
+      try {
+        const compact = (list || []).map(d => serializeDocForCache(d, true));
+        localStorage.setItem(SONGS_CACHE_KEY, JSON.stringify({ compact: true, items: compact }));
+        songsCachedCompact = true;
+      } catch (__) {}
+    }
+  }
+
+  function persistSetlistsCache(list) {
+    try {
+      const serialized = (list || []).map(serializeSetlistForCache);
+      localStorage.setItem(SETLISTS_CACHE_KEY, JSON.stringify(serialized));
+    } catch (_) {}
+  }
+
+  function hydrateCloudCaches() {
+    try {
+      const rawSongs = localStorage.getItem(SONGS_CACHE_KEY);
+      if (rawSongs) {
+        const parsed = JSON.parse(rawSongs);
+        const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
+        if (items.length) {
+          allSongs = items;
+          songsLoaded = true;
+          songsCachedCompact = !!(parsed && parsed.compact);
+          lastSongsRenderSig = computeSongsSig(allSongs);
+          renderSongGrid(allSongs);
+          songsRenderedOnce = true;
+        }
+      }
+    } catch (_) {}
+    try {
+      const rawSetlists = localStorage.getItem(SETLISTS_CACHE_KEY);
+      if (rawSetlists) {
+        const items = JSON.parse(rawSetlists);
+        if (Array.isArray(items) && items.length) {
+          allSetlists = items;
+          lastSetlistsRenderSig = computeSetlistsSig(allSetlists);
+          renderSetlistGrid(allSetlists);
+          setlistsRenderedOnce = true;
+        }
+      }
+    } catch (_) {}
+    updateHomeCounts();
+  }
 
   function subscribeSongs() {
     if (!db || songsUnsub) return;
     songsUnsub = db.collection('songs').orderBy('updatedAt', 'desc').onSnapshot(snap => {
-      allSongs = [];
-      snap.forEach(doc => allSongs.push({ id: doc.id, ...doc.data() }));
+      const prevPerfSong = (currentScreen === 'performance' && currentSetlist) ? getActivePerfSongData() : null;
+      const prevPerfSig = prevPerfSong ? computeSongSig(prevPerfSong) : '';
+      const nextSongs = [];
+      snap.forEach(doc => nextSongs.push({ id: doc.id, ...doc.data() }));
+      const nextSig = computeSongsSig(nextSongs);
+      const changed = !songsRenderedOnce || nextSig !== lastSongsRenderSig;
       const firstLoad = !songsLoaded;
+
+      allSongs = nextSongs;
       songsLoaded = true;
-      if (firstLoad && currentSetlist && currentScreen === 'setlist') renderSetlistSongs();
-      if (firstLoad && currentSetlist && currentScreen === 'performance') renderPerformanceSong();
-      renderSongGrid(allSongs);
-      updateHomeCounts();
+
+      if (changed || songsCachedCompact) {
+        persistSongsCache(allSongs);
+      }
+      if (changed) {
+        lastSongsRenderSig = nextSig;
+        songsRenderedOnce = true;
+        renderSongGrid(allSongs);
+        updateHomeCounts();
+        if (currentSetlist && currentScreen === 'setlist' && !isDragging) {
+          renderSetlistSongs();
+        }
+        if (currentSetlist && currentScreen === 'performance') {
+          const nextPerfSong = getActivePerfSongData();
+          const nextPerfSig = nextPerfSong ? computeSongSig(nextPerfSong) : '';
+          if (firstLoad || nextPerfSig !== prevPerfSig) {
+            renderPerformanceSong();
+          }
+        }
+      }
     }, () => {});
   }
 
   function subscribeSetlists() {
     if (!db || setlistsUnsub) return;
     setlistsUnsub = db.collection('setlists').orderBy('updatedAt', 'desc').onSnapshot(snap => {
-      allSetlists = [];
-      snap.forEach(doc => allSetlists.push({ id: doc.id, ...doc.data() }));
-      renderSetlistGrid(allSetlists);
-      updateHomeCounts();
+      const nextSetlists = [];
+      snap.forEach(doc => nextSetlists.push({ id: doc.id, ...doc.data() }));
+      const nextSig = computeSetlistsSig(nextSetlists);
+      const changed = !setlistsRenderedOnce || nextSig !== lastSetlistsRenderSig;
+
+      allSetlists = nextSetlists;
+      if (changed) {
+        lastSetlistsRenderSig = nextSig;
+        setlistsRenderedOnce = true;
+        persistSetlistsCache(allSetlists);
+        renderSetlistGrid(allSetlists);
+        updateHomeCounts();
+      }
     }, () => {});
   }
 
@@ -4051,6 +4202,9 @@
       const dateStr = s.updatedAt?.seconds ? new Date(s.updatedAt.seconds * 1000).toLocaleDateString() : '—';
       const keyClass = s.keyMode === 'minor' ? 'minor' : 'major';
       const keyLabel = formatDisplayNote(s.key || 'C') + (s.keyMode === 'minor' ? 'm' : '');
+      const rawTs = (s.timeSignature || '').trim();
+      const tsText = rawTs || '4/4';
+      const tsCls = rawTs ? 'song-ts-badge' : 'song-ts-badge is-default';
       row.innerHTML = `
         <span class="songs-col-num">${String(idx + 1).padStart(2, '0')}</span>
         <span class="song-key-disc ${keyClass}" aria-hidden="true">${esc(keyLabel)}</span>
@@ -4059,7 +4213,7 @@
           <div class="song-row-artist">${esc(s.artist || 'Unknown Artist')}</div>
         </div>
         <div class="song-row-key ${keyClass}">${esc(keyLabel)}</div>
-        <div class="song-row-tempo hidden-mobile">${s.tempo || 120} <span style="opacity:.55">BPM</span>${s.timeSignature ? `<span class="song-ts-badge">${esc(s.timeSignature)}</span>` : ''}</div>
+        <div class="song-row-tempo hidden-mobile"><span class="song-bpm-val">${s.tempo || 120} <span class="song-bpm-unit">BPM</span></span><span class="${tsCls}">${esc(tsText)}</span></div>
         <div class="song-row-date hidden-mobile">${dateStr}</div>
         <button type="button" class="song-row-delete" title="Delete Song" aria-label="Delete ${esc(s.title || 'song')}">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -4094,8 +4248,8 @@
   async function loadSong(id, data, pushState = true) {
     currentSongId = id;
     let loaded = data || allSongs.find(s => s.id === id);
-    if (!loaded && db && id) {
-      try { const d = await db.collection('songs').doc(id).get(); if (d.exists) loaded = d.data(); } catch (_) {}
+    if ((!loaded || !Array.isArray(loaded.lines)) && db && id) {
+      try { const d = await db.collection('songs').doc(id).get(); if (d.exists) loaded = { id, ...d.data() }; } catch (_) {}
     }
     if (!loaded) return;
     song = { title: '', artist: '', key: 'C', keyMode: 'major', tempo: 120, timeSignature: '', capo: 0, raga: '', transposeAmount: 0, preferSharps: false, lines: [], ...JSON.parse(JSON.stringify(loaded)) };
@@ -7412,6 +7566,7 @@
     cacheDom();
     syncChordPrefControls();
     load();
+    hydrateCloudCaches();
     populateRagaDatalist();
     if (window.innerWidth <= 960) sidebarOpen = false;
     el.sidebar?.classList.toggle('collapsed', !sidebarOpen);
