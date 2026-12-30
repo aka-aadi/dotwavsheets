@@ -70,6 +70,23 @@
   let lastSelectedIdx = null;
   let cursorIdx = null;
   let insertPositionMode = 'below';
+  const PREF_SHARPS_KEY = 'dotwav-prefer-sharps';
+  const PREF_SIMPLE_CHORDS_KEY = 'dotwav-simple-chords';
+  let localPreferSharps = (() => {
+    try {
+      const v = localStorage.getItem(PREF_SHARPS_KEY);
+      return v === null ? true : v === 'true';
+    } catch (_) {
+      return true;
+    }
+  })();
+  let localSimpleChords = (() => {
+    try {
+      return localStorage.getItem(PREF_SIMPLE_CHORDS_KEY) === 'true';
+    } catch (_) {
+      return false;
+    }
+  })();
   let dragIdx = null;
   let isDragging = false;
   let setlistArrangeMode = false;
@@ -317,6 +334,7 @@
     el.quickRaga = $('#quick-raga');
     el.transposeVal = $('#transpose-value');
     el.toggleSharps = $('#toggle-sharps');
+    el.toggleSimpleChords = $('#toggle-simple-chords');
 
     // Chord Popup
     el.chordPopup = $('#chord-popup');
@@ -347,6 +365,10 @@
     el.btnPerfChords = $('#btn-perf-chords');
     el.btnPerfMetronome = $('#btn-perf-metronome');
     el.btnPerfDrone = $('#btn-perf-drone');
+    el.btnPerfSharps = $('#btn-perf-sharps');
+    el.perfSharpsSym = $('#perf-sharps-sym');
+    el.perfSharpsLbl = $('#perf-sharps-lbl');
+    el.btnPerfSimple = $('#btn-perf-simple');
 
     // Import modal
     el.importModal = $('#import-modal');
@@ -626,7 +648,7 @@
     toast('Redone', 'info');
   }
 
-  function extractUniqueChords(targetSong) {
+  function extractUniqueChords(targetSong, opts = {}) {
     const out = [];
     const seen = new Set();
     const s = targetSong || song;
@@ -639,18 +661,18 @@
         // Strict validation: never allow cues like "No Instruments" or "1 Beat Pause" as chord cards
         if (window.DotWavImporter && !window.DotWavImporter.isChordToken(rawName)) continue;
         if (window.DotWavTheory && !window.DotWavTheory.parseChordName(rawName)) continue;
-        const name = toPlayableChord(rawName, s);
+        const name = formatDisplayChord(rawName, s, { simplify: !!opts.simplify });
         if (!seen.has(name)) { seen.add(name); out.push(name); }
       }
     }
     return out;
   }
 
-  function refreshChordsStrip(container, targetSong, isOpen) {
+  function refreshChordsStrip(container, targetSong, isOpen, opts = {}) {
     if (!container) return;
     container.classList.toggle('hidden', !isOpen);
     if (!isOpen || !window.DotWavTheory) return;
-    const unique = extractUniqueChords(targetSong || song);
+    const unique = extractUniqueChords(targetSong || song, opts);
     container._onModeChange = (mode) => { chordsStripMode = mode; };
     window.DotWavTheory.renderSongChordsStrip(container, unique, chordsStripMode);
   }
@@ -1406,7 +1428,7 @@
       container.innerHTML = '<div style="text-align:center;padding:60px;color:var(--text-muted)">No content to preview yet.</div>';
       return;
     }
-    const keyDisplay = `${targetSong.key || 'C'} ${targetSong.keyMode === 'minor' ? 'Minor' : 'Major'}`;
+    const keyDisplay = `${formatDisplayNote(targetSong.key || 'C')} ${targetSong.keyMode === 'minor' ? 'Minor' : 'Major'}`;
     let headerHtml = `<div class="cs-header-block"><div class="cs-title">${esc(targetSong.title || 'Untitled')}</div>`;
     if (targetSong.artist) headerHtml += `<div class="cs-artist">${esc(targetSong.artist)}</div>`;
     const ragaInfo = resolveSongRaga(targetSong);
@@ -1420,6 +1442,7 @@
     const modeSuffix = targetSong.keyMode === 'minor' ? 'm' : '';
     meta.push(`<span class="cs-meta-item cs-meta-time"><strong>Time:</strong> ${esc(targetSong.timeSignature || '4/4')}</span>`);
     if (capoN > 0) meta.push(`<span class="cs-meta-item cs-meta-capo"><strong>Capo ${capoN}:</strong> Play in ${esc(playKey + modeSuffix)}</span>`);
+    if (localSimpleChords) meta.push(`<span class="cs-meta-item cs-meta-simple" title="Local simplified chords active">Simple Chords</span>`);
     headerHtml += `<div class="cs-meta">${meta.join('')}</div>`;
     if (ragaInfo && (ragaInfo.aroh || ragaInfo.avaroh)) {
       headerHtml += buildSongRagaCardHtml(ragaInfo, targetSong.key || 'C', targetSong.title || '', targetSong.artist || '', targetSong.id || currentSongId || '', targetSong.raga || '');
@@ -1433,13 +1456,13 @@
         return `<div class="cs-cue-divider"><span class="cue-dash"></span><span class="cue-pill"><strong>${esc(line.text || 'Break')}</strong>${line.note ? ` <span>· ${esc(line.note)}</span>` : ''}</span><span class="cue-dash"></span></div>`;
       }
       if (line.type === 'chords') {
-        const toks = (line.chords || []).map(c => `<span class="cs-chord-tok">${esc(toPlayableChord(c.name, targetSong))}</span>`).join('');
+        const toks = (line.chords || []).map(c => `<span class="cs-chord-tok">${esc(formatDisplayChord(c.name, targetSong, { simplify: localSimpleChords }))}</span>`).join('');
         const rep = line.repeat ? `<span class="cs-repeat-badge">${esc(line.repeat)}</span>` : '';
         const note = line.note ? `<span class="cs-cue-note">${esc(line.note)}</span>` : '';
         return `<div class="cs-chord-only-line"><div class="cs-chord-only-seq">${toks}</div>${rep}${note}</div>`;
       }
-      const mappedLine = capoN > 0
-        ? { ...line, chords: (line.chords || []).map(c => ({ ...c, name: toPlayableChord(c.name, targetSong) })) }
+      const mappedLine = (line.chords && line.chords.length)
+        ? { ...line, chords: line.chords.map(c => ({ ...c, name: formatDisplayChord(c.name, targetSong, { simplify: localSimpleChords }) })) }
         : line;
       const segs = buildSegments(mappedLine);
       const hasChords = segs.some(s => s.chord);
@@ -1509,102 +1532,412 @@
       });
       const ragaEditor = ragaCard.querySelector('.cs-raga-editor');
       const ragaEditInput = ragaCard.querySelector('.cs-raga-edit-input');
-      const ragaCustomFields = ragaCard.querySelector('.cs-raga-custom-fields');
+      const ragaDropdown = ragaCard.querySelector('.cs-raga-dropdown');
       const ragaArohInput = ragaCard.querySelector('.cs-raga-edit-aroh');
       const ragaAvarohInput = ragaCard.querySelector('.cs-raga-edit-avaroh');
-      ragaCard.querySelector('.btn-cs-raga-edit')?.addEventListener('click', () => {
-        if (!ragaEditor) return;
-        const willOpen = ragaEditor.classList.contains('hidden');
-        ragaCard.classList.remove('is-collapsed');
-        ragaEditor.classList.toggle('hidden', !willOpen);
-        if (willOpen) {
-          setTimeout(() => { ragaEditInput?.focus(); ragaEditInput?.select(); }, 30);
+      const ragaEditNotesBtn = ragaCard.querySelector('.btn-cs-raga-edit-notes');
+      const ragaPicker = ragaCard.querySelector('.cs-swara-picker-popover');
+
+      const origAroh = ragaCard.dataset.aroh || '';
+      const origAvaroh = ragaCard.dataset.avaroh || '';
+      const origName = ragaCard.dataset.ragaName || '';
+      const songKey = ragaCard.dataset.key || 'C';
+      const songIdVal = ragaCard.dataset.songId || '';
+      const songTitleVal = ragaCard.dataset.songTitle || '';
+
+      let isEditingSwaras = false;
+      let draftAroh = normalizeSwaraString(origAroh || 'S R2 G3 M1 P D2 N3 S').split(' ').filter(Boolean);
+      let draftAvaroh = normalizeSwaraString(origAvaroh || 'S N3 D2 P M1 G3 R2 S').split(' ').filter(Boolean);
+      let ddMatches = [];
+      let ddActiveIdx = -1;
+      let pickerTarget = null; // { dir: 'aroh'|'avaroh', mode: 'swap'|'insert', index }
+
+      const bindPlayableChips = () => {
+        ragaCard.querySelectorAll('.cs-swara-chip:not(.is-editable)').forEach(chip => {
+          let holdTimer = null;
+          let sustaining = false;
+          let downActive = false;
+
+          chip.addEventListener('contextmenu', (e) => e.preventDefault());
+          chip.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+            const midi = parseInt(chip.dataset.midi || '', 10);
+            if (!Number.isFinite(midi)) return;
+            stopSongRagaPlayback(ragaCard);
+            downActive = true;
+            sustaining = false;
+            try { chip.setPointerCapture?.(e.pointerId); } catch (_) {}
+            holdTimer = setTimeout(() => {
+              if (!downActive) return;
+              sustaining = true;
+              chip.classList.add('is-playing', 'is-sustaining');
+              window.DotWavStudio?.startSustainedViolinNote?.(midi);
+            }, 165);
+          });
+
+          const endHold = async (isRelease) => {
+            if (!downActive) return;
+            downActive = false;
+            if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+            if (sustaining) {
+              sustaining = false;
+              window.DotWavStudio?.stopSustainedViolinNote?.();
+              chip.classList.remove('is-playing', 'is-sustaining');
+            } else if (isRelease) {
+              const midi = parseInt(chip.dataset.midi || '', 10);
+              if (!Number.isFinite(midi)) return;
+              chip.classList.add('is-playing');
+              if (window.DotWavStudio) {
+                await window.DotWavStudio.waitForViolinSampler?.();
+                window.DotWavStudio.playViolinNote(midi, 0.48);
+              } else if (await initTone()) {
+                toneSynth?.triggerAttackRelease(Tone.Frequency(midi, 'midi').toFrequency(), 0.46);
+              }
+              const t = setTimeout(() => chip.classList.remove('is-playing'), 460);
+              activeSongRagaTimers.push(t);
+            }
+          };
+
+          chip.addEventListener('pointerup', () => endHold(true));
+          chip.addEventListener('pointercancel', () => endHold(false));
+          chip.addEventListener('pointerleave', () => endHold(false));
+        });
+      };
+
+      const closeSwaraPicker = () => {
+        pickerTarget = null;
+        if (ragaPicker) { ragaPicker.classList.add('hidden'); ragaPicker.innerHTML = ''; }
+        ragaCard.querySelectorAll('.is-picker-target').forEach(el => el.classList.remove('is-picker-target'));
+      };
+
+      const openSwaraPicker = (dir, mode, index, anchorEl) => {
+        if (!ragaPicker) return;
+        const arr = dir === 'avaroh' ? draftAvaroh : draftAroh;
+        const currentTok = mode === 'swap' ? (arr[index] || 'S') : '';
+        pickerTarget = { dir, mode, index };
+        ragaCard.querySelectorAll('.is-picker-target').forEach(el => el.classList.remove('is-picker-target'));
+        anchorEl?.classList.add('is-picker-target');
+
+        const rootPc = getSongKeyRootIndex(songKey);
+        const notesList = localPreferSharps ? SHARP_NOTES : FLAT_NOTES;
+        const fam = currentTok ? currentTok.charAt(0) : '';
+        const famMap = {
+          R: ['R1', 'R2', 'R3'],
+          G: ['G1', 'G2', 'G3'],
+          M: ['M1', 'M2'],
+          D: ['D1', 'D2', 'D3'],
+          N: ['N1', 'N2', 'N3']
+        };
+        const variants = mode === 'swap' ? (famMap[fam] || []) : [];
+        const allPalette = ['S','R1','R2','R3','G1','G2','G3','M1','M2','P','D1','D2','D3','N1','N2','N3',"S'"];
+
+        const renderOptBtn = (tok) => {
+          const clean = tok === "S'" ? 'S' : tok;
+          const off = SWARA_OFFSETS[clean] ?? 0;
+          const west = notesList[(rootPc + off) % 12];
+          const cls = /[1]$/.test(clean) ? 'sw-v1' : (/[3]$/.test(clean) ? 'sw-v3' : (/[2]$/.test(clean) ? 'sw-v2' : 'sw-nat'));
+          const isCur = mode === 'swap' && clean === currentTok && tok !== "S'";
+          return `<button type="button" class="cs-swara-opt ${cls}${isCur ? ' is-current' : ''}" data-pick-swara="${tok}" title="${esc(SWARA_NAMES[clean] || clean)} (${esc(west)})"><strong>${tok}</strong><em>${esc(west)}</em></button>`;
+        };
+
+        const titleTxt = mode === 'swap'
+          ? `Swap ${currentTok} (${dir === 'avaroh' ? 'Avarohana' : 'Arohana'} #${index + 1})`
+          : `Insert note in ${dir === 'avaroh' ? 'Avarohana' : 'Arohana'} at #${index + 1}`;
+
+        ragaPicker.innerHTML = `
+          <div class="cs-swara-picker-head">
+            <span class="cs-swara-picker-title">${esc(titleTxt)}</span>
+            <button type="button" class="cs-swara-picker-close" aria-label="Close picker">&times;</button>
+          </div>
+          ${variants.length ? `<div class="cs-swara-picker-label">Quick Variants</div><div class="cs-swara-picker-grid">${variants.map(renderOptBtn).join('')}</div>` : ''}
+          <div class="cs-swara-picker-label">All Swaras (Sa = ${esc(notesList[rootPc])})</div>
+          <div class="cs-swara-picker-grid">${allPalette.map(renderOptBtn).join('')}</div>`;
+        ragaPicker.classList.remove('hidden');
+
+        ragaPicker.querySelector('.cs-swara-picker-close')?.addEventListener('click', closeSwaraPicker);
+        ragaPicker.querySelectorAll('.cs-swara-opt').forEach(opt => {
+          opt.addEventListener('click', () => {
+            const rawVal = opt.dataset.pickSwara || 'S';
+            const clean = rawVal === "S'" ? 'S' : rawVal;
+            const list = pickerTarget.dir === 'avaroh' ? draftAvaroh : draftAroh;
+            if (pickerTarget.mode === 'swap') list[pickerTarget.index] = clean;
+            else list.splice(pickerTarget.index, 0, clean);
+
+            // Preview pitch
+            const base = 60 + getSongKeyRootIndex(songKey);
+            const off = SWARA_OFFSETS[clean] ?? 0;
+            const midi = base + off + (rawVal === "S'" ? 12 : 0);
+            if (window.DotWavStudio) {
+              window.DotWavStudio.waitForViolinSampler?.().then(() => window.DotWavStudio.playViolinNote(midi, 0.35));
+            }
+            if (ragaArohInput) ragaArohInput.value = draftAroh.join(' ');
+            if (ragaAvarohInput) ragaAvarohInput.value = draftAvaroh.join(' ');
+            closeSwaraPicker();
+            renderCardSwaraRows(draftAroh.join(' '), draftAvaroh.join(' '), true);
+          });
+        });
+      };
+
+      const renderCardSwaraRows = (arohStr, avarohStr, editMode) => {
+        const cleanAroh = normalizeSwaraString(arohStr);
+        const cleanAvaroh = normalizeSwaraString(avarohStr);
+        ragaCard.dataset.aroh = cleanAroh;
+        ragaCard.dataset.avaroh = cleanAvaroh;
+        ragaCard.classList.toggle('is-editing-swaras', !!editMode);
+        ragaEditNotesBtn?.classList.toggle('active', !!editMode);
+
+        const rootPc = getSongKeyRootIndex(songKey);
+        const notesList = localPreferSharps ? SHARP_NOTES : FLAT_NOTES;
+
+        ['aroh', 'avaroh'].forEach(dirKey => {
+          const isAsc = dirKey === 'aroh';
+          const wrap = ragaCard.querySelector(`.cs-raga-swaras[data-swara-dir="${dirKey}"]`);
+          if (!wrap) return;
+          const str = isAsc ? cleanAroh : cleanAvaroh;
+          const seq = getScaleMidiSequence(str, songKey, isAsc);
+          wrap.style.setProperty('--swara-cols', String(Math.min(seq.length || 1, 8)));
+
+          if (!editMode) {
+            wrap.innerHTML = seq.map((item, idx) => {
+              const n = item.token;
+              const west = notesList[(rootPc + item.off) % 12];
+              const label = item.isHighS ? "S'" : n;
+              const cls = /[1]$/.test(n) ? 'sw-v1' : (/[3]$/.test(n) ? 'sw-v3' : (/[2]$/.test(n) ? 'sw-v2' : 'sw-nat'));
+              return `<button type="button" class="cs-swara-chip ${cls}" data-midi="${item.midi}" data-dir="${dirKey}" data-seq-idx="${idx}" title="Play ${esc(SWARA_NAMES[n] || n)} (${esc(west)})"><strong>${label}</strong><em>${esc(west)}</em></button>`;
+            }).join('');
+          } else {
+            const arr = isAsc ? draftAroh : draftAvaroh;
+            let html = `<button type="button" class="cs-swara-insert-btn" data-dir="${dirKey}" data-insert-idx="0" title="Insert note at start">+</button>`;
+            seq.forEach((item, idx) => {
+              const n = item.token;
+              const west = notesList[(rootPc + item.off) % 12];
+              const label = item.isHighS ? "S'" : n;
+              const cls = /[1]$/.test(n) ? 'sw-v1' : (/[3]$/.test(n) ? 'sw-v3' : (/[2]$/.test(n) ? 'sw-v2' : 'sw-nat'));
+              const delBtn = arr.length > 1 ? `<button type="button" class="cs-swara-del" data-dir="${dirKey}" data-del-idx="${idx}" title="Remove ${esc(label)}" aria-label="Remove ${esc(label)}">&times;</button>` : '';
+              html += `<div class="cs-swara-chip is-editable ${cls}" role="button" tabindex="0" data-dir="${dirKey}" data-edit-idx="${idx}" title="Tap to swap ${esc(SWARA_NAMES[n] || n)}">${delBtn}<strong>${label}</strong><em>${esc(west)}</em></div>`;
+              html += `<button type="button" class="cs-swara-insert-btn" data-dir="${dirKey}" data-insert-idx="${idx + 1}" title="Insert note after ${esc(label)}">+</button>`;
+            });
+            wrap.innerHTML = html;
+
+            wrap.querySelectorAll('.cs-swara-chip.is-editable').forEach(chip => {
+              const onPick = (e) => {
+                if (e.target.closest('.cs-swara-del')) return;
+                openSwaraPicker(chip.dataset.dir, 'swap', parseInt(chip.dataset.editIdx, 10), chip);
+              };
+              chip.addEventListener('click', onPick);
+              chip.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(e); } });
+            });
+            wrap.querySelectorAll('.cs-swara-del').forEach(db => {
+              db.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const list = db.dataset.dir === 'avaroh' ? draftAvaroh : draftAroh;
+                if (list.length <= 1) return;
+                list.splice(parseInt(db.dataset.delIdx, 10), 1);
+                if (ragaArohInput) ragaArohInput.value = draftAroh.join(' ');
+                if (ragaAvarohInput) ragaAvarohInput.value = draftAvaroh.join(' ');
+                closeSwaraPicker();
+                renderCardSwaraRows(draftAroh.join(' '), draftAvaroh.join(' '), true);
+              });
+            });
+            wrap.querySelectorAll('.cs-swara-insert-btn').forEach(ib => {
+              ib.addEventListener('click', () => {
+                openSwaraPicker(ib.dataset.dir, 'insert', parseInt(ib.dataset.insertIdx, 10), ib);
+              });
+            });
+          }
+        });
+
+        if (!editMode) bindPlayableChips();
+      };
+
+      const closeDropdown = () => {
+        if (ragaDropdown) ragaDropdown.classList.add('hidden');
+        ddActiveIdx = -1;
+      };
+
+      const selectRagaFromDropdown = (r) => {
+        if (!r) return;
+        if (ragaEditInput) ragaEditInput.value = r.name;
+        const nAroh = normalizeSwaraString(r.aroh || '');
+        const nAvaroh = normalizeSwaraString(r.avaroh || r.aroh || '');
+        draftAroh = nAroh ? nAroh.split(' ') : ['S'];
+        draftAvaroh = nAvaroh ? nAvaroh.split(' ') : ['S'];
+        if (ragaArohInput) ragaArohInput.value = draftAroh.join(' ');
+        if (ragaAvarohInput) ragaAvarohInput.value = draftAvaroh.join(' ');
+        closeDropdown();
+        closeSwaraPicker();
+        renderCardSwaraRows(draftAroh.join(' '), draftAvaroh.join(' '), true);
+      };
+
+      const renderRagaDropdown = (query) => {
+        if (!ragaDropdown) return;
+        const q = String(query || '').trim().toLowerCase();
+        const all = getAllRagasSorted();
+        ddMatches = all.filter(r => {
+          if (!q) return true;
+          return (r.name || '').toLowerCase().includes(q) ||
+                 (r.tradition || '').toLowerCase().includes(q) ||
+                 (r.aroh || '').toLowerCase().includes(q);
+        }).slice(0, 40);
+        if (!ddMatches.length) {
+          ragaDropdown.innerHTML = `<div class="cs-raga-dd-empty">No preset matches "${esc(query)}" — save to create a custom raga</div>`;
+          ragaDropdown.classList.remove('hidden');
+          return;
         }
-      });
-      ragaCard.querySelector('.btn-cs-raga-custom-toggle')?.addEventListener('click', () => {
-        ragaCustomFields?.classList.toggle('hidden');
-      });
+        ragaDropdown.innerHTML = ddMatches.map((r, idx) => {
+          const isCustom = r.isCustom || (r.notes === 'Custom');
+          const tradLbl = isCustom ? 'Custom' : (r.tradition || '');
+          return `<button type="button" class="cs-raga-dd-item${idx === ddActiveIdx ? ' is-active' : ''}" data-dd-idx="${idx}">
+            <div class="cs-raga-dd-top">
+              <span class="cs-raga-dd-name">${esc(r.name)}</span>
+              ${tradLbl ? `<span class="cs-raga-dd-trad${isCustom ? ' is-custom' : ''}">${esc(tradLbl)}</span>` : ''}
+            </div>
+            ${r.aroh ? `<div class="cs-raga-dd-notes">↑ ${esc(r.aroh)}</div>` : ''}
+          </button>`;
+        }).join('');
+        ragaDropdown.classList.remove('hidden');
+        ragaDropdown.querySelectorAll('.cs-raga-dd-item').forEach(btn => {
+          btn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            selectRagaFromDropdown(ddMatches[parseInt(btn.dataset.ddIdx, 10)]);
+          });
+        });
+      };
+
+      const openRagaEditor = (focusName = true) => {
+        if (!ragaEditor) return;
+        ragaCard.classList.remove('is-collapsed');
+        ragaEditor.classList.remove('hidden');
+        isEditingSwaras = true;
+        draftAroh = normalizeSwaraString(ragaCard.dataset.aroh || 'S R2 G3 M1 P D2 N3 S').split(' ').filter(Boolean);
+        draftAvaroh = normalizeSwaraString(ragaCard.dataset.avaroh || 'S N3 D2 P M1 G3 R2 S').split(' ').filter(Boolean);
+        if (ragaEditInput && !ragaEditInput.value.trim()) ragaEditInput.value = origName;
+        if (ragaArohInput) ragaArohInput.value = draftAroh.join(' ');
+        if (ragaAvarohInput) ragaAvarohInput.value = draftAvaroh.join(' ');
+        renderCardSwaraRows(draftAroh.join(' '), draftAvaroh.join(' '), true);
+        if (focusName) {
+          setTimeout(() => { ragaEditInput?.focus(); ragaEditInput?.select(); }, 25);
+        }
+      };
+
+      const cancelRagaEdit = () => {
+        isEditingSwaras = false;
+        closeDropdown();
+        closeSwaraPicker();
+        ragaEditor?.classList.add('hidden');
+        if (ragaEditInput) ragaEditInput.value = origName;
+        draftAroh = normalizeSwaraString(origAroh).split(' ').filter(Boolean);
+        draftAvaroh = normalizeSwaraString(origAvaroh).split(' ').filter(Boolean);
+        renderCardSwaraRows(origAroh, origAvaroh, false);
+      };
+
       const commitRagaEdit = () => {
         const val = (ragaEditInput?.value || '').trim();
-        const arohVal = (ragaArohInput?.value || '').trim();
-        const avarohVal = (ragaAvarohInput?.value || '').trim();
-        saveSongRagaOverride(ragaCard.dataset.songId || '', val, arohVal, avarohVal);
+        const arohVal = (ragaArohInput?.value || '').trim() || draftAroh.join(' ');
+        const avarohVal = (ragaAvarohInput?.value || '').trim() || draftAvaroh.join(' ');
+        closeDropdown();
+        closeSwaraPicker();
+        saveSongRagaOverride(songIdVal, val, arohVal, avarohVal, songTitleVal);
       };
-      ragaCard.querySelector('.btn-cs-raga-edit-save')?.addEventListener('click', commitRagaEdit);
+
+      ragaCard.querySelector('.btn-cs-raga-edit')?.addEventListener('click', () => {
+        if (ragaEditor?.classList.contains('hidden')) openRagaEditor(true);
+        else cancelRagaEdit();
+      });
+      ragaEditNotesBtn?.addEventListener('click', () => {
+        if (ragaEditor?.classList.contains('hidden')) openRagaEditor(false);
+        else cancelRagaEdit();
+      });
+      ragaCard.querySelectorAll('.btn-cs-dir-edit').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openRagaEditor(false);
+          const dir = btn.dataset.editDir === 'avaroh' ? 'avaroh' : 'aroh';
+          const inp = dir === 'avaroh' ? ragaAvarohInput : ragaArohInput;
+          setTimeout(() => { inp?.focus(); inp?.select(); }, 25);
+        });
+      });
+
+      ragaEditInput?.addEventListener('focus', () => renderRagaDropdown(ragaEditInput.value));
+      ragaEditInput?.addEventListener('input', () => {
+        ddActiveIdx = -1;
+        renderRagaDropdown(ragaEditInput.value);
+        const exact = findRagamByName(ragaEditInput.value);
+        if (exact && (exact.aroh || exact.avaroh)) {
+          const nA = normalizeSwaraString(exact.aroh || '');
+          const nV = normalizeSwaraString(exact.avaroh || exact.aroh || '');
+          draftAroh = nA ? nA.split(' ') : ['S'];
+          draftAvaroh = nV ? nV.split(' ') : ['S'];
+          if (ragaArohInput) ragaArohInput.value = draftAroh.join(' ');
+          if (ragaAvarohInput) ragaAvarohInput.value = draftAvaroh.join(' ');
+          renderCardSwaraRows(draftAroh.join(' '), draftAvaroh.join(' '), true);
+        }
+      });
+      ragaEditInput?.addEventListener('blur', () => { setTimeout(closeDropdown, 140); });
       ragaEditInput?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); commitRagaEdit(); }
-        else if (e.key === 'Escape') { ragaEditor?.classList.add('hidden'); }
+        if (e.key === 'ArrowDown' && ddMatches.length) {
+          e.preventDefault();
+          ddActiveIdx = (ddActiveIdx + 1) % ddMatches.length;
+          renderRagaDropdown(ragaEditInput.value);
+          ragaDropdown?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'ArrowUp' && ddMatches.length) {
+          e.preventDefault();
+          ddActiveIdx = (ddActiveIdx - 1 + ddMatches.length) % ddMatches.length;
+          renderRagaDropdown(ragaEditInput.value);
+          ragaDropdown?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (ddActiveIdx >= 0 && ddMatches[ddActiveIdx] && !ragaDropdown?.classList.contains('hidden')) {
+            selectRagaFromDropdown(ddMatches[ddActiveIdx]);
+          } else {
+            commitRagaEdit();
+          }
+        } else if (e.key === 'Escape') {
+          if (!ragaDropdown?.classList.contains('hidden')) closeDropdown();
+          else cancelRagaEdit();
+        }
       });
+
+      ragaArohInput?.addEventListener('input', () => {
+        const norm = normalizeSwaraString(ragaArohInput.value);
+        if (norm) {
+          draftAroh = norm.split(' ');
+          renderCardSwaraRows(draftAroh.join(' '), draftAvaroh.join(' '), true);
+        }
+      });
+      ragaAvarohInput?.addEventListener('input', () => {
+        const norm = normalizeSwaraString(ragaAvarohInput.value);
+        if (norm) {
+          draftAvaroh = norm.split(' ');
+          renderCardSwaraRows(draftAroh.join(' '), draftAvaroh.join(' '), true);
+        }
+      });
+
+      ragaCard.querySelector('.btn-cs-raga-edit-save')?.addEventListener('click', commitRagaEdit);
       ragaCard.querySelector('.btn-cs-raga-edit-auto')?.addEventListener('click', () => {
-        saveSongRagaOverride(ragaCard.dataset.songId || '', '', '', '');
+        closeDropdown();
+        closeSwaraPicker();
+        saveSongRagaOverride(songIdVal, '', '', '', songTitleVal);
       });
-      ragaCard.querySelector('.btn-cs-raga-edit-cancel')?.addEventListener('click', () => {
-        ragaEditor?.classList.add('hidden');
-      });
+      ragaCard.querySelector('.btn-cs-raga-edit-cancel')?.addEventListener('click', cancelRagaEdit);
+
       ragaCard.querySelector('.btn-cs-raga-play')?.addEventListener('click', () => {
-        playSongRagaScale(ragaCard.dataset.aroh || '', ragaCard.dataset.avaroh || '', ragaCard.dataset.key || 'C', ragaCard, 'both');
+        playSongRagaScale(ragaCard.dataset.aroh || '', ragaCard.dataset.avaroh || '', songKey, ragaCard, 'both');
       });
       ragaCard.querySelectorAll('.cs-raga-dir-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const dir = btn.dataset.playDir === 'avaroh' ? 'avaroh' : 'aroh';
-          playSongRagaScale(ragaCard.dataset.aroh || '', ragaCard.dataset.avaroh || '', ragaCard.dataset.key || 'C', ragaCard, dir);
+          playSongRagaScale(ragaCard.dataset.aroh || '', ragaCard.dataset.avaroh || '', songKey, ragaCard, dir);
         });
       });
-      ragaCard.querySelectorAll('.cs-swara-chip').forEach(chip => {
-        let holdTimer = null;
-        let sustaining = false;
-        let downActive = false;
 
-        chip.addEventListener('contextmenu', (e) => e.preventDefault());
-        chip.addEventListener('pointerdown', (e) => {
-          if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-          const midi = parseInt(chip.dataset.midi || '', 10);
-          if (!Number.isFinite(midi)) return;
-          stopSongRagaPlayback(ragaCard);
-          downActive = true;
-          sustaining = false;
-          try { chip.setPointerCapture?.(e.pointerId); } catch (_) {}
-          holdTimer = setTimeout(() => {
-            if (!downActive) return;
-            sustaining = true;
-            chip.classList.add('is-playing', 'is-sustaining');
-            window.DotWavStudio?.startSustainedViolinNote?.(midi);
-          }, 165);
-        });
-
-        const endHold = async (isRelease) => {
-          if (!downActive) return;
-          downActive = false;
-          if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-          if (sustaining) {
-            sustaining = false;
-            window.DotWavStudio?.stopSustainedViolinNote?.();
-            chip.classList.remove('is-playing', 'is-sustaining');
-          } else if (isRelease) {
-            const midi = parseInt(chip.dataset.midi || '', 10);
-            if (!Number.isFinite(midi)) return;
-            chip.classList.add('is-playing');
-            if (window.DotWavStudio) {
-              await window.DotWavStudio.waitForViolinSampler?.();
-              window.DotWavStudio.playViolinNote(midi, 0.48);
-            } else if (await initTone()) {
-              toneSynth?.triggerAttackRelease(Tone.Frequency(midi, 'midi').toFrequency(), 0.46);
-            }
-            const t = setTimeout(() => chip.classList.remove('is-playing'), 460);
-            activeSongRagaTimers.push(t);
-          }
-        };
-
-        chip.addEventListener('pointerup', () => endHold(true));
-        chip.addEventListener('pointercancel', () => endHold(false));
-        chip.addEventListener('pointerleave', () => endHold(false));
-      });
+      bindPlayableChips();
     }
   }
 
   function renderPreview() {
     renderPreviewInto(el.previewContent, song);
-    refreshChordsStrip(el.previewChordsStrip, song, previewChordsOpen);
+    refreshChordsStrip(el.previewChordsStrip, song, previewChordsOpen, { simplify: localSimpleChords });
   }
 
   // ═══════════════════════════════════════════════════════
@@ -1619,8 +1952,76 @@
     if (preferSharps) return false;
     return ['F','Bb','Eb','Ab','Db','Gb','Dm','Gm','Cm','Fm','Bbm','Ebm'].includes(key);
   }
-  function useFlats(key) {
-    return useFlatsForKey(key, song.preferSharps);
+  function useFlats() {
+    return !localPreferSharps;
+  }
+  function formatDisplayNote(noteStr) {
+    return noteStr ? transposeNote(noteStr, 0, !localPreferSharps) : noteStr;
+  }
+  function simplifyChord(chordName) {
+    const raw = String(chordName || '').trim();
+    if (!raw || /^n\.?c\.?$/i.test(raw)) return raw;
+    const clean = raw.replace(/♯/g, '#').replace(/♭/g, 'b').split('/')[0].trim();
+    const m = clean.match(/^([A-G][#b]?)(.*)$/);
+    if (!m) return raw;
+    const root = m[1];
+    const qual = m[2] || '';
+    if (/^(?:dim|DIM|°|o(?=$|7))/.test(qual)) return `${root}dim`;
+    if (/^(?:m(?!aj)|min|Min|-)/.test(qual)) return `${root}m`;
+    return root;
+  }
+  function formatDisplayChord(chordName, targetSong, opts = {}) {
+    if (!chordName) return chordName;
+    const s = targetSong || song;
+    const capoN = parseInt(s?.capo, 10) || 0;
+    let out = transposeChord(chordName, capoN > 0 ? -capoN : 0, !localPreferSharps);
+    if (opts.simplify) out = simplifyChord(out);
+    return out;
+  }
+  function syncChordPrefControls() {
+    if (el.toggleSharps) el.toggleSharps.checked = !!localPreferSharps;
+    if (el.toggleSimpleChords) el.toggleSimpleChords.checked = !!localSimpleChords;
+    if (el.btnPerfSharps) {
+      el.btnPerfSharps.classList.toggle('active', !!localPreferSharps);
+      el.btnPerfSharps.setAttribute('aria-pressed', localPreferSharps ? 'true' : 'false');
+      el.btnPerfSharps.title = localPreferSharps
+        ? 'Local only: Showing Sharps (#) — tap to switch to Flats (♭)'
+        : 'Local only: Showing Flats (♭) — tap to switch to Sharps (#)';
+    }
+    if (el.perfSharpsSym) el.perfSharpsSym.textContent = localPreferSharps ? '♯' : '♭';
+    if (el.perfSharpsLbl) el.perfSharpsLbl.textContent = localPreferSharps ? 'Sharps' : 'Flats';
+    if (el.btnPerfSimple) {
+      el.btnPerfSimple.classList.toggle('active', !!localSimpleChords);
+      el.btnPerfSimple.setAttribute('aria-pressed', localSimpleChords ? 'true' : 'false');
+    }
+  }
+  function rerenderForLocalChordPrefs() {
+    if (currentScreen === 'editor') {
+      renderEditor();
+      if (activeTab === 'preview' || activeTab === 'split') renderPreview();
+      refreshChordsStrip(el.editorChordsStrip, song, editorChordsOpen, { simplify: false });
+      refreshChordsStrip(el.previewChordsStrip, song, previewChordsOpen, { simplify: localSimpleChords });
+    } else if (currentScreen === 'performance') {
+      renderPerformanceSong();
+    } else if (currentScreen === 'setlist') {
+      renderSetlistSongs();
+    } else if (currentScreen === 'home') {
+      renderSongGrid(allSongs);
+    }
+  }
+  function setLocalPreferSharps(val) {
+    localPreferSharps = !!val;
+    try { localStorage.setItem(PREF_SHARPS_KEY, String(localPreferSharps)); } catch (_) {}
+    syncChordPrefControls();
+    rerenderForLocalChordPrefs();
+    toast(localPreferSharps ? 'Showing Sharps (#) · local only' : 'Showing Flats (♭) · local only', 'info');
+  }
+  function setLocalSimpleChords(val) {
+    localSimpleChords = !!val;
+    try { localStorage.setItem(PREF_SIMPLE_CHORDS_KEY, String(localSimpleChords)); } catch (_) {}
+    syncChordPrefControls();
+    rerenderForLocalChordPrefs();
+    toast(localSimpleChords ? 'Simple Chords ON · local only' : 'Full Chords restored · local only', 'info');
   }
   function normalizeKeyAndMode(rawScale, fallbackKey = 'C', fallbackMode = 'major') {
     const s = String(rawScale || '').trim().replace(/♯/g, '#').replace(/♭/g, 'b');
@@ -1649,23 +2050,18 @@
     const s = targetSong || song;
     const capoN = parseInt(s?.capo, 10) || 0;
     const concertKey = s?.key || 'C';
-    if (capoN <= 0) return concertKey;
-    return transposeNote(concertKey, -capoN, false);
+    if (capoN <= 0) return formatDisplayNote(concertKey);
+    return transposeNote(concertKey, -capoN, !localPreferSharps);
   }
   function toPlayableChord(chordName, targetSong) {
-    const s = targetSong || song;
-    const capoN = parseInt(s?.capo, 10) || 0;
-    if (capoN <= 0 || !chordName) return chordName;
-    const playKey = getCapoPlayKey(s);
-    const flat = useFlatsForKey(playKey, !!s?.preferSharps);
-    return transposeChord(chordName, -capoN, flat);
+    return formatDisplayChord(chordName, targetSong, { simplify: false });
   }
   function fromPlayableChord(chordName, targetSong) {
     const s = targetSong || song;
     const capoN = parseInt(s?.capo, 10) || 0;
     if (capoN <= 0 || !chordName) return chordName;
     const concertKey = s?.key || 'C';
-    const flat = concertKey.includes('#') ? false : useFlatsForKey(concertKey, !!s?.preferSharps);
+    const flat = concertKey.includes('#') ? false : !localPreferSharps;
     return transposeChord(chordName, capoN, flat);
   }
   function convertImportedCapoToConcert(lines, key, keyMode, importedCapo, hasExplicitKey = true) {
@@ -1863,7 +2259,7 @@
       }
 
       // Rounded metadata pill chips
-      const keyStr = `${song.key || 'C'} ${song.keyMode === 'minor' ? 'Minor' : 'Major'}`;
+      const keyStr = `${formatDisplayNote(song.key || 'C')} ${song.keyMode === 'minor' ? 'Minor' : 'Major'}`;
       const pdfRaga = resolveSongRaga(song);
       const pills = [`KEY: ${keyStr}`, `${song.tempo || 120} BPM`];
       if (pdfRaga) pills.push(`RAGA: ${pdfRaga.name}`);
@@ -1956,7 +2352,7 @@
           continue;
         }
         if (line.type === 'chords') {
-          const seqChords = (line.chords || []).map(c => toPlayableChord(c.name, song)).join('    ');
+          const seqChords = (line.chords || []).map(c => formatDisplayChord(c.name, song, { simplify: localSimpleChords })).join('    ');
           const boxH = 7.4;
           doc.setFillColor(248, 250, 252);
           doc.setDrawColor(226, 232, 240);
@@ -1992,8 +2388,8 @@
           continue;
         }
 
-        const mappedPdfLine = (parseInt(song.capo, 10) || 0) > 0
-          ? { ...line, chords: (line.chords || []).map(c => ({ ...c, name: toPlayableChord(c.name, song) })) }
+        const mappedPdfLine = (line.chords && line.chords.length)
+          ? { ...line, chords: line.chords.map(c => ({ ...c, name: formatDisplayChord(c.name, song, { simplify: localSimpleChords }) })) }
           : line;
         const segs = buildSegments(mappedPdfLine);
         const hasChords = segs.some(s => s.chord);
@@ -2364,7 +2760,7 @@
     if (el.quickTimeSig) el.quickTimeSig.value = ts;
     if (el.quickCapo) el.quickCapo.value = c;
     if (el.quickRaga) el.quickRaga.value = rg;
-    if (el.toggleSharps) el.toggleSharps.checked = !!song.preferSharps;
+    syncChordPrefControls();
   }
 
   function toggleSidebar() {
@@ -2561,7 +2957,8 @@
       timeSignature: (song.timeSignature || '').trim(),
       capo: parseInt(song.capo, 10) || 0,
       raga: (song.raga || '').trim(),
-      preferSharps: !!song.preferSharps,
+      ragaAroh: (song.ragaAroh || '').trim(),
+      ragaAvaroh: (song.ragaAvaroh || '').trim(),
       lines: song.lines || []
     });
   }
@@ -3653,7 +4050,7 @@
       row.className = 'song-row-item';
       const dateStr = s.updatedAt?.seconds ? new Date(s.updatedAt.seconds * 1000).toLocaleDateString() : '—';
       const keyClass = s.keyMode === 'minor' ? 'minor' : 'major';
-      const keyLabel = (s.key || 'C') + (s.keyMode === 'minor' ? 'm' : '');
+      const keyLabel = formatDisplayNote(s.key || 'C') + (s.keyMode === 'minor' ? 'm' : '');
       row.innerHTML = `
         <span class="songs-col-num">${String(idx + 1).padStart(2, '0')}</span>
         <span class="song-key-disc ${keyClass}" aria-hidden="true">${esc(keyLabel)}</span>
@@ -4387,7 +4784,7 @@
             <div class="sl-arr-main">
               <span class="sl-arr-title" title="${esc(songData.title || 'Untitled')}">${esc(songData.title || 'Untitled')}</span>
               <div class="sl-arr-meta">
-                <span class="sl-arr-key">${esc(songData.key || 'C')}${songData.keyMode === 'minor' ? 'm' : ''}</span>
+                <span class="sl-arr-key">${esc(formatDisplayNote(songData.key || 'C'))}${songData.keyMode === 'minor' ? 'm' : ''}</span>
                 ${songData.timeSignature ? `<span class="sl-arr-ts">${esc(songData.timeSignature)}</span>` : ''}
                 ${songData.tempo ? `<span class="sl-arr-bpm">${esc(String(songData.tempo))}</span>` : ''}
                 ${slRaga ? `<span class="sl-arr-raga">${esc(slRaga.name)}</span>` : ''}
@@ -4478,7 +4875,7 @@
                 <span class="setlist-item-title">${esc(songData.title || 'Untitled')}</span>
                 <span class="setlist-item-subtitle">${esc(songData.artist || 'Unknown')}</span>
                 <div class="setlist-item-key-row">
-                  <span class="setlist-item-meta" title="Key / Scale">${esc(songData.key || 'C')}${songData.keyMode === 'minor' ? 'm' : ''}</span>
+                  <span class="setlist-item-meta" title="Key / Scale">${esc(formatDisplayNote(songData.key || 'C'))}${songData.keyMode === 'minor' ? 'm' : ''}</span>
                   <span class="sl-ts-tag" title="Time Signature">${esc(songData.timeSignature || '4/4')}</span>
                 </div>
               </div>
@@ -4891,7 +5288,7 @@
     el.perfProgress.textContent = `${pos} / ${songsOnly.length}`;
     el.perfSongTitle.textContent = songData.title || 'Untitled';
     el.perfSongArtist.textContent = songData.artist || 'Unknown';
-    if (el.perfKeyBadge) el.perfKeyBadge.textContent = (songData.key || 'C') + (songData.keyMode === 'minor' ? 'm' : '');
+    if (el.perfKeyBadge) el.perfKeyBadge.textContent = formatDisplayNote(songData.key || 'C') + (songData.keyMode === 'minor' ? 'm' : '');
     const perfRaga = resolveSongRaga(songData);
     if (el.perfRagaBadge) {
       if (perfRaga) {
@@ -4908,8 +5305,9 @@
     el.perfContent.classList.toggle('two-col', perfTwoCol);
     syncPerfColButtons();
     el.btnPerfChords?.classList.toggle('active', perfChordsOpen);
+    syncChordPrefControls();
     renderPreviewInto(el.perfContent, songData);
-    refreshChordsStrip(el.perfChordsStrip, songData, perfChordsOpen);
+    refreshChordsStrip(el.perfChordsStrip, songData, perfChordsOpen, { simplify: localSimpleChords });
     el.perfMain.scrollTop = 0;
   }
 
@@ -5343,6 +5741,7 @@
   ];
 
   const RAGA_STYLE_KEY = 'dotwav-raga-tradition';
+  const SONG_RAGA_OVERRIDES_KEY = 'dotwav-song-raga-overrides';
   let preferredRagaStyle = (() => {
     try {
       const v = localStorage.getItem(RAGA_STYLE_KEY);
@@ -5351,6 +5750,32 @@
       return 'carnatic';
     }
   })();
+  let localSongRagaOverrides = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(SONG_RAGA_OVERRIDES_KEY) || '{}') || {};
+    } catch (_) {
+      return {};
+    }
+  })();
+  function persistSongRagaOverrides() {
+    try { localStorage.setItem(SONG_RAGA_OVERRIDES_KEY, JSON.stringify(localSongRagaOverrides)); } catch (_) {}
+  }
+  function getSongOverrideKey(songId, title) {
+    if (songId) return `id:${songId}`;
+    const tn = normalizeRagaQuery(title || '');
+    return tn ? `t:${tn}` : '';
+  }
+  function getSongRagaOverride(targetSong) {
+    if (!targetSong) return null;
+    if (targetSong.id && localSongRagaOverrides[`id:${targetSong.id}`]) {
+      return localSongRagaOverrides[`id:${targetSong.id}`];
+    }
+    const tn = normalizeRagaQuery(targetSong.title || '');
+    if (tn && localSongRagaOverrides[`t:${tn}`]) {
+      return localSongRagaOverrides[`t:${tn}`];
+    }
+    return null;
+  }
   let activeSongRagaTimers = [];
 
   const RAGA_EQUIVALENTS = {
@@ -5400,6 +5825,9 @@
 
   function applyRagaTradition(base) {
     if (!base) return null;
+    if (base.hasCustomScale) {
+      return { ...base, altName: base.altName || '', activeStyle: preferredRagaStyle };
+    }
     const eq = RAGA_EQUIVALENTS[base.name];
     if (eq && eq[preferredRagaStyle]) {
       const targetName = eq[preferredRagaStyle];
@@ -5543,20 +5971,94 @@
     if (!clean) return null;
     const lower = clean.toLowerCase();
     const alias = RAGA_ALIASES[lower];
-    const all = [...RAGAM_DATA, ...customRagams];
+    const all = [...customRagams, ...RAGAM_DATA];
     return all.find(r => (r.name || '').toLowerCase() === (alias || clean).toLowerCase()) ||
            all.find(r => (r.name || '').toLowerCase() === lower) ||
            null;
   }
 
+  function getAllRagasSorted() {
+    const all = [...customRagams.map(r => ({ ...r, isCustom: true })), ...RAGAM_DATA].filter(r => r && r.name);
+    const seen = new Set();
+    const sorted = [];
+    for (const r of all) {
+      const k = r.name.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      sorted.push(r);
+    }
+    const rank = (r) => r.tradition === 'Carnatic' ? 0 : (r.tradition === 'Hindustani' ? 1 : 2);
+    sorted.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+    return sorted;
+  }
+
+  function normalizeSwaraToken(rawTok) {
+    const t = String(rawTok || '').trim().replace(/['’*]+$/g, '');
+    if (!t) return '';
+    const map = {
+      s: 'S', sa: 'S',
+      r1: 'R1', ri1: 'R1', re1: 'R1', r: 'R1',
+      r2: 'R2', ri2: 'R2', re2: 'R2',
+      r3: 'R3', ri3: 'R3', re3: 'R3',
+      g1: 'G1', ga1: 'G1',
+      g2: 'G2', ga2: 'G2', g: 'G2',
+      g3: 'G3', ga3: 'G3',
+      m1: 'M1', ma1: 'M1', m: 'M1',
+      m2: 'M2', ma2: 'M2',
+      p: 'P', pa: 'P',
+      d1: 'D1', da1: 'D1', dha1: 'D1', d: 'D1',
+      d2: 'D2', da2: 'D2', dha2: 'D2',
+      d3: 'D3', da3: 'D3', dha3: 'D3',
+      n1: 'N1', ni1: 'N1',
+      n2: 'N2', ni2: 'N2', n: 'N2',
+      n3: 'N3', ni3: 'N3'
+    };
+    const exactUpperMap = { R: 'R2', G: 'G3', M: 'M1', D: 'D2', N: 'N3' };
+    if (exactUpperMap[t]) return exactUpperMap[t];
+    const mapped = map[t.toLowerCase()];
+    if (mapped && SWARA_OFFSETS[mapped] !== undefined) return mapped;
+    const up = t.toUpperCase();
+    return SWARA_OFFSETS[up] !== undefined ? up : '';
+  }
+
+  function normalizeSwaraString(rawStr) {
+    return String(rawStr || '')
+      .split(/[\s,;\-|/]+/)
+      .map(normalizeSwaraToken)
+      .filter(Boolean)
+      .join(' ');
+  }
+
   function resolveSongRaga(targetSong) {
     if (!targetSong) return null;
-    // Tier 1: Saved explicit raga (user override; '-' or 'none' hides the card)
-    const explicit = String(targetSong.raga || '').trim();
-    if (explicit) {
-      if (explicit === '-' || explicit.toLowerCase() === 'none') return null;
-      const found = findRagamByName(explicit);
-      return found ? applyRagaTradition({ ...found, source: 'saved' }) : { name: explicit, aroh: '', avaroh: '', tradition: '', source: 'saved', altName: '', activeStyle: preferredRagaStyle };
+    // Tier 1: Saved explicit raga (local per-song override first, then song doc)
+    const ov = getSongRagaOverride(targetSong);
+    const explicit = String((ov && ov.raga !== undefined ? ov.raga : targetSong.raga) || '').trim();
+    const customAroh = normalizeSwaraString((ov && ov.ragaAroh !== undefined ? ov.ragaAroh : targetSong.ragaAroh) || '');
+    const customAvaroh = normalizeSwaraString((ov && ov.ragaAvaroh !== undefined ? ov.ragaAvaroh : targetSong.ragaAvaroh) || '');
+    if (explicit === '-' || explicit.toLowerCase() === 'none') return null;
+    if (explicit || customAroh || customAvaroh) {
+      const found = explicit ? findRagamByName(explicit) : null;
+      const base = found
+        ? {
+            ...found,
+            name: explicit || found.name,
+            aroh: customAroh || found.aroh || '',
+            avaroh: customAvaroh || found.avaroh || '',
+            hasCustomScale: !!(customAroh || customAvaroh),
+            source: 'saved'
+          }
+        : {
+            name: explicit || 'Custom Raga',
+            aroh: customAroh || customAvaroh || '',
+            avaroh: customAvaroh || customAroh || '',
+            tradition: 'Carnatic',
+            hasCustomScale: !!(customAroh || customAvaroh),
+            source: 'saved',
+            altName: '',
+            activeStyle: preferredRagaStyle
+          };
+      return applyRagaTradition(base);
     }
     // Tier 2: Curated classical reference lookup
     const titleNorm = normalizeRagaQuery(targetSong.title || '');
@@ -5583,55 +6085,88 @@
   function populateRagaDatalist() {
     const dl = document.getElementById('raga-presets');
     if (!dl) return;
-    const all = [...RAGAM_DATA, ...customRagams].filter(r => r && r.name);
-    const seen = new Set();
-    const sorted = [];
-    for (const r of all) {
-      const k = r.name.toLowerCase();
-      if (seen.has(k)) continue;
-      seen.add(k);
-      sorted.push(r);
-    }
-    const rank = (r) => r.tradition === 'Carnatic' ? 0 : (r.tradition === 'Hindustani' ? 1 : 2);
-    sorted.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+    const sorted = getAllRagasSorted();
     dl.innerHTML = sorted.map(r => `<option value="${esc(r.name)}">${esc(r.tradition || '')}</option>`).join('');
   }
 
-  async function saveSongRagaOverride(songId, newRaga, customAroh = '', customAvaroh = '') {
+  async function saveSongRagaOverride(songId, newRaga, customAroh = '', customAvaroh = '', songTitle = '') {
     const cleanName = String(newRaga || '').trim();
-    const cleanAroh = String(customAroh || '').trim().replace(/\s+/g, ' ');
-    const cleanAvaroh = String(customAvaroh || '').trim().replace(/\s+/g, ' ');
-
-    if (cleanName && (cleanAroh || cleanAvaroh) && !findRagamByName(cleanName)) {
-      customRagams.push({
-        name: cleanName,
-        abbr: cleanName.slice(0, 2),
-        tradition: 'Carnatic',
-        aroh: (cleanAroh || cleanAvaroh).toUpperCase(),
-        avaroh: (cleanAvaroh || cleanAroh).toUpperCase(),
-        notes: 'Custom'
-      });
-      try { localStorage.setItem(CUSTOM_RAGAM_KEY, JSON.stringify(customRagams)); } catch (_) {}
-      populateRagaDatalist();
-    }
-
+    const cleanAroh = normalizeSwaraString(customAroh);
+    const cleanAvaroh = normalizeSwaraString(customAvaroh);
     const targetId = songId || currentSongId || '';
     const existing = targetId ? allSongs.find(s => s.id === targetId) : null;
-    if (existing) existing.raga = cleanName;
+    const effectiveTitle = songTitle || existing?.title || (song?.title || '');
+    const ovKey = getSongOverrideKey(targetId, effectiveTitle);
+    const titleOvKey = effectiveTitle ? `t:${normalizeRagaQuery(effectiveTitle)}` : '';
+
+    let storeName = '';
+    let storeAroh = '';
+    let storeAvaroh = '';
+
+    if (!cleanName && !cleanAroh && !cleanAvaroh) {
+      // Reset to auto-detect
+      if (ovKey) delete localSongRagaOverrides[ovKey];
+      if (titleOvKey) delete localSongRagaOverrides[titleOvKey];
+      persistSongRagaOverrides();
+    } else {
+      storeName = cleanName || 'Custom Raga';
+      const finalAroh = cleanAroh || cleanAvaroh;
+      const finalAvaroh = cleanAvaroh || cleanAroh;
+      const builtin = RAGAM_DATA.find(r => (r.name || '').toLowerCase() === storeName.toLowerCase());
+      const notesCustomized = !!(finalAroh || finalAvaroh) && (
+        !builtin ||
+        normalizeSwaraString(builtin.aroh) !== finalAroh ||
+        normalizeSwaraString(builtin.avaroh) !== finalAvaroh
+      );
+      storeAroh = notesCustomized ? finalAroh : '';
+      storeAvaroh = notesCustomized ? finalAvaroh : '';
+
+      if (!builtin && (finalAroh || finalAvaroh)) {
+        const cIdx = customRagams.findIndex(r => (r.name || '').toLowerCase() === storeName.toLowerCase());
+        const entry = {
+          name: storeName,
+          abbr: storeName.slice(0, 2),
+          tradition: 'Carnatic',
+          aroh: finalAroh,
+          avaroh: finalAvaroh,
+          notes: 'Custom'
+        };
+        if (cIdx >= 0) customRagams[cIdx] = { ...customRagams[cIdx], ...entry };
+        else customRagams.push(entry);
+        try { localStorage.setItem(CUSTOM_RAGAM_KEY, JSON.stringify(customRagams)); } catch (_) {}
+        populateRagaDatalist();
+        if (typeof updateHomeCounts === 'function') updateHomeCounts();
+      }
+
+      if (ovKey) {
+        localSongRagaOverrides[ovKey] = { raga: storeName, ragaAroh: storeAroh, ragaAvaroh: storeAvaroh };
+        persistSongRagaOverrides();
+      }
+    }
+
+    if (existing) {
+      existing.raga = storeName;
+      existing.ragaAroh = storeAroh;
+      existing.ragaAvaroh = storeAvaroh;
+    }
 
     const editingCurrent = !targetId || targetId === currentSongId || (currentScreen === 'editor');
     if (editingCurrent && song) {
-      song.raga = cleanName;
+      song.raga = storeName;
+      song.ragaAroh = storeAroh;
+      song.ragaAvaroh = storeAvaroh;
       syncMetaInputs();
       save();
       if (targetId && targetId === currentSongId && currentScreen === 'editor') syncToCloud();
     }
 
     let cloudSaved = false;
-    if (db && targetId && typeof isAdminUser === 'function' ? isAdminUser() : (db && targetId && typeof isAdmin !== 'undefined' && isAdmin)) {
+    if (db && targetId && typeof isAdminUser === 'function' && isAdminUser()) {
       try {
         await db.collection('songs').doc(targetId).set({
-          raga: cleanName,
+          raga: storeName,
+          ragaAroh: storeAroh,
+          ragaAvaroh: storeAvaroh,
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
         cloudSaved = true;
@@ -5642,9 +6177,9 @@
     if (currentScreen === 'setlist' && currentSetlist) renderSetlistSongs();
     if (el.previewContent) renderPreview();
 
-    if (!cleanName) toast('Raga reset to auto-detect', 'info');
-    else if (cloudSaved || (editingCurrent && currentScreen === 'editor')) toast(`Raga updated to "${cleanName}"`, 'success');
-    else toast(`Raga set to "${cleanName}" for this session`, 'info');
+    if (!storeName) toast('Raga reset to auto-detect', 'info');
+    else if (cloudSaved || (editingCurrent && currentScreen === 'editor')) toast(`Saved "${storeName}"${storeAroh ? ' with custom notes' : ''}`, 'success');
+    else toast(`Saved "${storeName}" on this device`, 'success');
   }
 
   function getSongKeyRootIndex(keyStr) {
@@ -5657,21 +6192,23 @@
 
   function getScaleMidiSequence(scaleStr, keyStr, isAsc) {
     const base = 60 + getSongKeyRootIndex(keyStr);
-    const toks = (scaleStr || '').split(/\s+/).filter(Boolean);
+    const toks = String(scaleStr || '').split(/[\s,;\-|/]+/).filter(Boolean);
     let oct = 0, last = -1;
-    return toks.map((n, idx) => {
+    return toks.map((raw, idx) => {
+      const explicitHigh = /['’*]$/.test(raw);
+      const n = normalizeSwaraToken(raw) || raw;
       const off = SWARA_OFFSETS[n] ?? 0;
       if (isAsc && off <= last && last !== -1) oct += 12;
       else if (!isAsc && idx === 0 && off === 0) oct = 12;
       else if (!isAsc && off > last && last !== -1) oct -= 12;
       last = off;
-      return { token: n, off, midi: base + off + oct, isHighS: n === 'S' && ((isAsc && idx > 0) || (!isAsc && idx === 0)) };
+      return { token: n, off, midi: base + off + oct, isHighS: n === 'S' && (explicitHigh || (isAsc && idx > 0) || (!isAsc && idx === 0)) };
     });
   }
 
   function buildSongRagaCardHtml(ragaInfo, keyStr, songTitle = '', songArtist = '', songId = '', savedRaga = '') {
     const rootPc = getSongKeyRootIndex(keyStr);
-    const useFlats = /b/.test(String(keyStr || ''));
+    const useFlats = !localPreferSharps;
     const notesList = useFlats ? FLAT_NOTES : SHARP_NOTES;
     const renderChips = (scaleStr, isAsc) => {
       const seq = getScaleMidiSequence(scaleStr, keyStr, isAsc);
@@ -5706,11 +6243,13 @@
       : '';
     const playIcon = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
     const editIcon = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
-    const arohChips = ragaInfo.aroh ? renderChips(ragaInfo.aroh, true) : null;
-    const avarohChips = ragaInfo.avaroh ? renderChips(ragaInfo.avaroh, false) : null;
+    const arohVal = ragaInfo.aroh || 'S R2 G3 M1 P D2 N3 S';
+    const avarohVal = ragaInfo.avaroh || 'S N3 D2 P M1 G3 R2 S';
+    const arohChips = renderChips(arohVal, true);
+    const avarohChips = renderChips(avarohVal, false);
     const editPrefill = savedRaga || ragaInfo.name || '';
     return `
-      <div class="cs-raga-card" data-aroh="${esc(ragaInfo.aroh || '')}" data-avaroh="${esc(ragaInfo.avaroh || '')}" data-key="${esc(keyStr || 'C')}" data-song-id="${esc(songId || '')}">
+      <div class="cs-raga-card" data-aroh="${esc(arohVal)}" data-avaroh="${esc(avarohVal)}" data-key="${esc(keyStr || 'C')}" data-song-id="${esc(songId || '')}" data-raga-name="${esc(ragaInfo.name || '')}" data-song-title="${esc(songTitle || '')}">
         <div class="cs-raga-head">
           <div class="cs-raga-top">
             <div class="cs-raga-title-wrap">
@@ -5731,6 +6270,7 @@
               <button type="button" class="cs-raga-trad-btn ${!isCarnatic ? 'active' : ''}" data-raga-trad="hindustani" aria-pressed="${!isCarnatic}">Hindustani</button>
             </div>
             <div class="cs-raga-tool-right">
+              <button type="button" class="btn-cs-raga-edit-notes" title="Edit Arohana &amp; Avarohana notes">${editIcon}<span>Edit Notes</span></button>
               <button type="button" class="btn-cs-raga-play" title="Play Arohana &amp; Avarohana on violin">
                 ${playIcon}
                 <span>Play Both</span>
@@ -5740,13 +6280,22 @@
         </div>
         <div class="cs-raga-editor hidden">
           <div class="cs-raga-edit-row">
-            <input type="text" class="cs-raga-edit-input" list="raga-presets" value="${esc(editPrefill)}" placeholder="Type or pick Carnatic raga..." maxlength="60" autocomplete="off">
-            <button type="button" class="btn-cs-raga-custom-toggle" title="Define custom Arohana &amp; Avarohana">+ Custom</button>
+            <div class="cs-raga-combo">
+              <input type="text" class="cs-raga-edit-input" value="${esc(editPrefill)}" placeholder="Search or type raga name..." maxlength="60" autocomplete="off">
+              <div class="cs-raga-dropdown hidden" role="listbox"></div>
+            </div>
           </div>
-          <div class="cs-raga-custom-fields hidden">
-            <input type="text" class="cs-raga-edit-aroh" placeholder="Arohana (e.g. S R2 G3 P D2 S)" maxlength="80" autocomplete="off">
-            <input type="text" class="cs-raga-edit-avaroh" placeholder="Avarohana (e.g. S D2 P G3 R2 S)" maxlength="80" autocomplete="off">
+          <div class="cs-raga-custom-fields">
+            <div class="cs-raga-field-group">
+              <label>Arohana (Ascending)</label>
+              <input type="text" class="cs-raga-edit-aroh" value="${esc(arohVal)}" placeholder="e.g. S R2 G3 P D2 S" maxlength="100" autocomplete="off">
+            </div>
+            <div class="cs-raga-field-group">
+              <label>Avarohana (Descending)</label>
+              <input type="text" class="cs-raga-edit-avaroh" value="${esc(avarohVal)}" placeholder="e.g. S D2 P G3 R2 S" maxlength="100" autocomplete="off">
+            </div>
           </div>
+          <p class="cs-raga-edit-tip">Tap any note block below to swap (e.g. N3 &rarr; N2), tap <strong>+</strong> to insert an extra block, or edit text directly.</p>
           <div class="cs-raga-edit-actions">
             <button type="button" class="btn-cs-raga-edit-save">Save</button>
             <button type="button" class="btn-cs-raga-edit-auto" title="Reset back to automatic detection">Auto</button>
@@ -5755,23 +6304,28 @@
           </div>
         </div>
         <div class="cs-raga-rows">
-          ${arohChips ? `
-            <div class="cs-raga-panel">
+          <div class="cs-raga-panel">
+            <div class="cs-raga-panel-head">
               <button type="button" class="cs-raga-dir-btn" data-play-dir="aroh" title="Play ascending scale (Arohana)">
                 <span class="cs-raga-dir-label">${playIcon}<span>↑ Arohana</span></span>
                 <span class="cs-raga-dir-sub">Play Asc</span>
               </button>
-              <div class="cs-raga-swaras" style="--swara-cols:${Math.min(arohChips.count, 8)}">${arohChips.html}</div>
-            </div>` : ''}
-          ${avarohChips ? `
-            <div class="cs-raga-panel">
+              <button type="button" class="btn-cs-dir-edit" data-edit-dir="aroh" title="Edit Arohana notes" aria-label="Edit Arohana notes">${editIcon}</button>
+            </div>
+            <div class="cs-raga-swaras" data-swara-dir="aroh" style="--swara-cols:${Math.min(arohChips.count, 8)}">${arohChips.html}</div>
+          </div>
+          <div class="cs-raga-panel">
+            <div class="cs-raga-panel-head">
               <button type="button" class="cs-raga-dir-btn" data-play-dir="avaroh" title="Play descending scale (Avarohana)">
                 <span class="cs-raga-dir-label">${playIcon}<span>↓ Avarohana</span></span>
                 <span class="cs-raga-dir-sub">Play Desc</span>
               </button>
-              <div class="cs-raga-swaras" style="--swara-cols:${Math.min(avarohChips.count, 8)}">${avarohChips.html}</div>
-            </div>` : ''}
+              <button type="button" class="btn-cs-dir-edit" data-edit-dir="avaroh" title="Edit Avarohana notes" aria-label="Edit Avarohana notes">${editIcon}</button>
+            </div>
+            <div class="cs-raga-swaras" data-swara-dir="avaroh" style="--swara-cols:${Math.min(avarohChips.count, 8)}">${avarohChips.html}</div>
+          </div>
         </div>
+        <div class="cs-swara-picker-popover hidden"></div>
       </div>`;
   }
 
@@ -6166,7 +6720,7 @@
     });
     safeBind('#btn-import', 'click', () => openImportModal('editor', 'pdf'));
     safeBind('#btn-toggle-editor-chords', 'click', () => { editorChordsOpen = !editorChordsOpen; refreshChordsStrip(el.editorChordsStrip, song, editorChordsOpen); });
-    safeBind('#btn-toggle-preview-chords', 'click', () => { previewChordsOpen = !previewChordsOpen; refreshChordsStrip(el.previewChordsStrip, song, previewChordsOpen); });
+    safeBind('#btn-toggle-preview-chords', 'click', () => { previewChordsOpen = !previewChordsOpen; refreshChordsStrip(el.previewChordsStrip, song, previewChordsOpen, { simplify: localSimpleChords }); });
     safeBind('#btn-preview-export-pdf', 'click', exportPdf);
     safeBind('#btn-raw-apply', 'click', () => switchTab('edit'));
 
@@ -6376,7 +6930,10 @@
         card.classList.add('pulse-raga');
       }
     });
-    el.toggleSharps?.addEventListener('change', () => { song.preferSharps = el.toggleSharps.checked; transposeAll(0); save(); });
+    el.toggleSharps?.addEventListener('change', () => setLocalPreferSharps(el.toggleSharps.checked));
+    el.toggleSimpleChords?.addEventListener('change', () => setLocalSimpleChords(el.toggleSimpleChords.checked));
+    safeBind('#btn-perf-sharps', 'click', () => setLocalPreferSharps(!localPreferSharps));
+    safeBind('#btn-perf-simple', 'click', () => setLocalSimpleChords(!localSimpleChords));
 
     safeBind('#btn-transpose-up', 'click', () => transposeAll(1));
     safeBind('#btn-transpose-down', 'click', () => transposeAll(-1));
@@ -6679,7 +7236,7 @@
     safeBind('#btn-perf-chords', 'click', () => {
       perfChordsOpen = !perfChordsOpen;
       el.btnPerfChords?.classList.toggle('active', perfChordsOpen);
-      refreshChordsStrip(el.perfChordsStrip, getActivePerfSongData(), perfChordsOpen);
+      refreshChordsStrip(el.perfChordsStrip, getActivePerfSongData(), perfChordsOpen, { simplify: localSimpleChords });
     });
     el.btnPerfMetronome?.addEventListener('click', toggleMetronome);
     el.perfScrollToggle?.addEventListener('click', toggleAutoScroll);
@@ -6705,15 +7262,19 @@
     safeBind('#btn-cancel-add-ragam', 'click', () => el.modalAddRagam.classList.remove('open'));
     safeBind('#btn-confirm-add-ragam', 'click', () => {
       const name = $('#input-ragam-name').value.trim();
-      const aroh = $('#input-ragam-aroh').value.trim();
-      const avaroh = $('#input-ragam-avaroh').value.trim();
+      const aroh = normalizeSwaraString($('#input-ragam-aroh').value.trim());
+      const avaroh = normalizeSwaraString($('#input-ragam-avaroh').value.trim());
       if (!name || !aroh) return toast('Enter name and ascending notes', 'error');
-      customRagams.push({ name, abbr: name.slice(0, 2), tradition: $('#select-ragam-tradition').value, aroh, avaroh: avaroh || aroh, mood: $('#input-ragam-mood').value.trim(), notes: $('#input-ragam-notes').value.trim() });
+      const entry = { name, abbr: name.slice(0, 2), tradition: $('#select-ragam-tradition').value, aroh, avaroh: avaroh || aroh, mood: $('#input-ragam-mood').value.trim(), notes: $('#input-ragam-notes').value.trim() || 'Custom' };
+      const cIdx = customRagams.findIndex(r => (r.name || '').toLowerCase() === name.toLowerCase());
+      if (cIdx >= 0) customRagams[cIdx] = { ...customRagams[cIdx], ...entry };
+      else customRagams.push(entry);
       try { localStorage.setItem(CUSTOM_RAGAM_KEY, JSON.stringify(customRagams)); } catch (_) {}
+      populateRagaDatalist();
       el.modalAddRagam.classList.remove('open');
       renderRagamList(el.homeSearch?.value || '');
       updateHomeCounts();
-      toast(`Added "${name}"`, 'success');
+      toast(cIdx >= 0 ? `Updated "${name}"` : `Added "${name}"`, 'success');
     });
 
     // Pull-to-refresh ONLY on Songs / Setlists / Setlist detail, and never right after scrolling up to the top
@@ -6849,6 +7410,7 @@
   function init() {
     initTheme();
     cacheDom();
+    syncChordPrefControls();
     load();
     populateRagaDatalist();
     if (window.innerWidth <= 960) sidebarOpen = false;
