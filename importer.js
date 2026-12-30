@@ -25,7 +25,7 @@
   );
 
   function cleanChordToken(t) {
-    let s = (t || '').trim().replace(/^[(|[|:]+|[)|:\s,;]+$/g, '');
+    let s = (t || '').trim().replace(/♯/g, '#').replace(/♭/g, 'b').replace(/^[\(\[\|:]+|[\)\]\|:\s,;]+$/g, '');
     // Strip trailing dot unless token is N.C.
     if (!/^N\.?C\.?$/i.test(s)) s = s.replace(/\.+$/g, '');
     return s;
@@ -181,8 +181,8 @@
       const t = parseInt(tempoMatch[1], 10);
       if (t >= 20 && t <= 300) out.tempo = t;
     }
-    // Capo
-    const capoMatch = trimmed.match(/\bcapo\s*[:=-]?\s*(\d{1,2})(?:st|nd|rd|th)?\b/i);
+    // Capo (handles "Capo 1", "Capo: 1", "Capo Fret 1", "Capo on 1st fret", etc.)
+    const capoMatch = trimmed.match(/\bcapo(?:\s+(?:on|at))?(?:\s+fret)?\s*[:=-]?\s*(\d{1,2})(?:st|nd|rd|th)?(?:\s+fret)?\b/i);
     if (capoMatch) {
       const c = parseInt(capoMatch[1], 10);
       if (c >= 0 && c <= 12) out.capo = c;
@@ -190,6 +190,10 @@
     // Title / Song
     const titleMatch = trimmed.match(/^(?:title|song)\s*[:=-]\s*(.+)$/i);
     if (titleMatch) out.title = titleMatch[1].trim();
+    // Standalone capo line (no colon) like "Capo Fret 1" or "Capo on 2nd fret"
+    if (/^capo(?:\s+(?:on|at))?(?:\s+fret)?\s*[:=-]?\s*\d{1,2}(?:st|nd|rd|th)?(?:\s+fret)?$/i.test(trimmed)) {
+      return { isMeta: true, meta: out };
+    }
     // Only treat the line as pure metadata if it begins with a metadata label
     if (/^(?:original\s+key|key|scale|time\s*signature|time\s*sig|time|meter|tempo|bpm|capo|tuning|artist|composer|singer|album|chords\s+by|suggested\s+strumming|strumming(?:\s+pattern)?|title|song)\s*[:=-]/i.test(trimmed)) {
       const artistMatch = trimmed.match(/^(?:artist|composer|singer|by)\s*[:=-]\s*(.+)$/i);

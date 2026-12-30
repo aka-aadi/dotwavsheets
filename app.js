@@ -613,15 +613,17 @@
   function extractUniqueChords(targetSong) {
     const out = [];
     const seen = new Set();
-    const lines = (targetSong && targetSong.lines) || [];
+    const s = targetSong || song;
+    const lines = (s && s.lines) || [];
     for (const l of lines) {
       if (l.type === 'cue' || l.type === 'section' || l.type === 'empty') continue;
       for (const c of (l.chords || [])) {
-        const name = (c.name || '').trim();
-        if (!name || /^n\.?c\.?$/i.test(name)) continue;
+        const rawName = (c.name || '').trim();
+        if (!rawName || /^n\.?c\.?$/i.test(rawName)) continue;
         // Strict validation: never allow cues like "No Instruments" or "1 Beat Pause" as chord cards
-        if (window.DotWavImporter && !window.DotWavImporter.isChordToken(name)) continue;
-        if (window.DotWavTheory && !window.DotWavTheory.parseChordName(name)) continue;
+        if (window.DotWavImporter && !window.DotWavImporter.isChordToken(rawName)) continue;
+        if (window.DotWavTheory && !window.DotWavTheory.parseChordName(rawName)) continue;
+        const name = toPlayableChord(rawName, s);
         if (!seen.has(name)) { seen.add(name); out.push(name); }
       }
     }
@@ -735,6 +737,12 @@
     }
 
     let html = '';
+    const editorCapo = parseInt(song.capo, 10) || 0;
+    if (editorCapo > 0) {
+      const playKey = getCapoPlayKey(song);
+      const modeSuffix = song.keyMode === 'minor' ? 'm' : '';
+      html += `<div class="editor-capo-banner"><strong>Capo ${editorCapo}</strong> active · Playing <span>${esc(playKey + modeSuffix)}</span> shapes <em>(stored in concert ${esc((song.key || 'C') + modeSuffix)})</em></div>`;
+    }
     const activeCursor = (cursorIdx !== null && cursorIdx >= 0 && cursorIdx < lines.length) ? cursorIdx : lines.length - 1;
     lines.forEach((line, i) => {
       const selClass = selectedLines.has(i) ? ' selected' : '';
@@ -763,9 +771,11 @@
           ${actions}
         </div>`;
       } else if (line.type === 'chords') {
-        const chips = (line.chords || []).map((c, ci) =>
-          `<button type="button" class="chord-chip-pill" data-line="${i}" data-ci="${ci}" title="Click to edit chord">${esc(c.name)}</button>`
-        ).join('');
+        const chips = (line.chords || []).map((c, ci) => {
+          const disp = toPlayableChord(c.name, song);
+          const tip = editorCapo > 0 && disp !== c.name ? `Concert: ${c.name} · Click to edit` : 'Click to edit chord';
+          return `<button type="button" class="chord-chip-pill" data-line="${i}" data-ci="${ci}" title="${esc(tip)}">${esc(disp)}</button>`;
+        }).join('');
         const rep = line.repeat || '';
         const repOpts = ['', '×2', '×3', '×4', '×6', '×8'].map(v =>
           `<option value="${v}" ${rep === v ? 'selected' : ''}>${v || '1×'}</option>`
@@ -786,10 +796,12 @@
           ${actions}
         </div>`;
       } else {
-        const chordHtml = (line.chords || []).map((c, ci) =>
-          `<span class="chord-badge" data-line="${i}" data-ci="${ci}" style="left:${c.pos}ch" title="Click to edit · Drag to slide">${esc(c.name)}</span>`
-        ).join('');
-        const minLen = (line.chords || []).reduce((mx, c) => Math.max(mx, (c.pos || 0) + (c.name || '').length + 4), 0);
+        const chordHtml = (line.chords || []).map((c, ci) => {
+          const disp = toPlayableChord(c.name, song);
+          const tip = editorCapo > 0 && disp !== c.name ? `Concert: ${c.name} · Click to edit · Drag to slide` : 'Click to edit · Drag to slide';
+          return `<span class="chord-badge" data-line="${i}" data-ci="${ci}" style="left:${c.pos}ch" title="${esc(tip)}">${esc(disp)}</span>`;
+        }).join('');
+        const minLen = (line.chords || []).reduce((mx, c) => Math.max(mx, (c.pos || 0) + toPlayableChord(c.name || '', song).length + 4), 0);
         const laneStyle = minLen > (line.text || '').length ? `min-width:${minLen}ch;` : '';
         html += `<div class="editor-line${selClass}${curClass}" data-idx="${i}" draggable="true">${grip}
           <div class="chord-lane" data-idx="${i}" style="${laneStyle}">${chordHtml}</div>
@@ -818,12 +830,15 @@
   // RICH CHORD PICKER POPOVER + DRAG-TO-SLIDE
   // ═══════════════════════════════════════════════════════
   function buildChordPopupPalettes() {
-    // Diatonic key chords
+    // Diatonic key chords (use playable capo key when Capo > 0)
     if (el.chordPaletteKey && window.DotWavTheory) {
-      const k = song.key || 'C';
+      const capoN = parseInt(song.capo, 10) || 0;
+      const k = capoN > 0 ? getCapoPlayKey(song) : (song.key || 'C');
       const scaleId = song.keyMode === 'minor' ? 'minor' : 'major';
       const diatonic = window.DotWavTheory.getDiatonicChords(k, scaleId);
-      if (el.chordPaletteKeyLabel) el.chordPaletteKeyLabel.textContent = `Key of ${k} ${scaleId === 'minor' ? 'Minor' : 'Major'}`;
+      if (el.chordPaletteKeyLabel) el.chordPaletteKeyLabel.textContent = capoN > 0
+        ? `Capo ${capoN} · Key of ${k} ${scaleId === 'minor' ? 'Minor' : 'Major'}`
+        : `Key of ${k} ${scaleId === 'minor' ? 'Minor' : 'Major'}`;
       el.chordPaletteKey.innerHTML = (diatonic.triads || []).map(d =>
         `<button type="button" class="palette-chord-btn" data-pchord="${esc(d.name)}">${esc(d.name)}</button>`
       ).join('');
@@ -853,7 +868,8 @@
   function showChordPopup(lineIdx, charPos, chordIdx, isChordOnly = false, anchorEl = null) {
     popupState = { lineIdx, charPos, chordIdx, isChordOnly };
     const line = song.lines[lineIdx];
-    const current = chordIdx !== null && line && line.chords[chordIdx] ? line.chords[chordIdx].name : '';
+    const currentRaw = chordIdx !== null && line && line.chords[chordIdx] ? line.chords[chordIdx].name : '';
+    const current = currentRaw ? toPlayableChord(currentRaw, song) : '';
 
     if (el.chordPopupTitle) el.chordPopupTitle.textContent = chordIdx !== null ? 'Edit Chord' : 'Add Chord';
     if (el.btnChordDel) el.btnChordDel.style.display = chordIdx !== null ? 'inline-flex' : 'none';
@@ -921,12 +937,13 @@
 
     pushUndo();
     if (val) {
+      const storedVal = fromPlayableChord(val, song);
       if (chordIdx !== null && line.chords[chordIdx]) {
-        line.chords[chordIdx].name = val;
+        line.chords[chordIdx].name = storedVal;
         if (!isChordOnly) line.chords[chordIdx].pos = charPos;
       } else {
         const pos = isChordOnly ? (line.chords.length > 0 ? line.chords[line.chords.length - 1].pos + line.chords[line.chords.length - 1].name.length + 2 : 0) : charPos;
-        line.chords.push({ pos, name: val });
+        line.chords.push({ pos, name: storedVal });
       }
       if (!isChordOnly) line.chords.sort((a, b) => a.pos - b.pos);
     } else if (chordIdx !== null) {
@@ -1348,8 +1365,11 @@
     ];
     if (ragaInfo) meta.push(`<span class="cs-meta-item cs-meta-raga"><strong>Raga:</strong> ${esc(ragaInfo.name)}</span>`);
     meta.push(`<span class="cs-meta-item cs-meta-tempo"><strong>Tempo:</strong> ${targetSong.tempo || 120} BPM</span>`);
+    const capoN = parseInt(targetSong.capo, 10) || 0;
+    const playKey = getCapoPlayKey(targetSong);
+    const modeSuffix = targetSong.keyMode === 'minor' ? 'm' : '';
     meta.push(`<span class="cs-meta-item cs-meta-time"><strong>Time:</strong> ${esc(targetSong.timeSignature || '4/4')}</span>`);
-    if (parseInt(targetSong.capo, 10) > 0) meta.push(`<span class="cs-meta-item"><strong>Capo:</strong> ${targetSong.capo}</span>`);
+    if (capoN > 0) meta.push(`<span class="cs-meta-item cs-meta-capo"><strong>Capo ${capoN}:</strong> Play in ${esc(playKey + modeSuffix)}</span>`);
     headerHtml += `<div class="cs-meta">${meta.join('')}</div>`;
     if (ragaInfo && (ragaInfo.aroh || ragaInfo.avaroh)) {
       headerHtml += buildSongRagaCardHtml(ragaInfo, targetSong.key || 'C', targetSong.title || '', targetSong.artist || '', targetSong.id || currentSongId || '', targetSong.raga || '');
@@ -1363,12 +1383,15 @@
         return `<div class="cs-cue-divider"><span class="cue-dash"></span><span class="cue-pill"><strong>${esc(line.text || 'Break')}</strong>${line.note ? ` <span>· ${esc(line.note)}</span>` : ''}</span><span class="cue-dash"></span></div>`;
       }
       if (line.type === 'chords') {
-        const toks = (line.chords || []).map(c => `<span class="cs-chord-tok">${esc(c.name)}</span>`).join('');
+        const toks = (line.chords || []).map(c => `<span class="cs-chord-tok">${esc(toPlayableChord(c.name, targetSong))}</span>`).join('');
         const rep = line.repeat ? `<span class="cs-repeat-badge">${esc(line.repeat)}</span>` : '';
         const note = line.note ? `<span class="cs-cue-note">${esc(line.note)}</span>` : '';
         return `<div class="cs-chord-only-line"><div class="cs-chord-only-seq">${toks}</div>${rep}${note}</div>`;
       }
-      const segs = buildSegments(line);
+      const mappedLine = capoN > 0
+        ? { ...line, chords: (line.chords || []).map(c => ({ ...c, name: toPlayableChord(c.name, targetSong) })) }
+        : line;
+      const segs = buildSegments(mappedLine);
       const hasChords = segs.some(s => s.chord);
       let out = '<div class="cs-line">';
       for (const s of segs) {
@@ -1537,21 +1560,114 @@
   // ═══════════════════════════════════════════════════════
   // TRANSPOSE
   // ═══════════════════════════════════════════════════════
-  function noteIndex(n) { const i = SHARP_NOTES.indexOf(n); return i !== -1 ? i : FLAT_NOTES.indexOf(n); }
-  function useFlats(key) {
-    if (song.preferSharps) return false;
+  function noteIndex(n) {
+    const clean = String(n || '').replace(/♯/g, '#').replace(/♭/g, 'b');
+    const i = SHARP_NOTES.indexOf(clean);
+    return i !== -1 ? i : FLAT_NOTES.indexOf(clean);
+  }
+  function useFlatsForKey(key, preferSharps = false) {
+    if (preferSharps) return false;
     return ['F','Bb','Eb','Ab','Db','Gb','Dm','Gm','Cm','Fm','Bbm','Ebm'].includes(key);
+  }
+  function useFlats(key) {
+    return useFlatsForKey(key, song.preferSharps);
+  }
+  function normalizeKeyAndMode(rawScale, fallbackKey = 'C', fallbackMode = 'major') {
+    const s = String(rawScale || '').trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+    if (!s) return { key: fallbackKey, keyMode: fallbackMode };
+    const m = s.match(/^([A-Ga-g][#b]?)(?:\s*(major|minor|maj|min|m))?\b/i);
+    if (!m) return { key: fallbackKey, keyMode: fallbackMode };
+    const rootRaw = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+    const pc = noteIndex(rootRaw);
+    const key = pc !== -1 ? SHARP_NOTES[pc] : fallbackKey;
+    const mod = (m[2] || '').toLowerCase();
+    const keyMode = mod === 'm' || mod === 'min' || mod === 'minor' ? 'minor' : (mod === 'maj' || mod === 'major' ? 'major' : fallbackMode);
+    return { key, keyMode };
   }
   function transposeNote(n, s, flat) {
     const i = noteIndex(n);
     return i === -1 ? n : (flat ? FLAT_NOTES : SHARP_NOTES)[((i + s) % 12 + 12) % 12];
   }
   function transposeChord(ch, s, flat) {
-    const m = ch.match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?)(.*))?$/);
+    const m = String(ch || '').replace(/♯/g, '#').replace(/♭/g, 'b').match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?)(.*))?$/);
     if (!m) return ch;
     let r = transposeNote(m[1], s, flat) + m[2];
     if (m[3]) r += '/' + transposeNote(m[3], s, flat) + (m[4] || '');
     return r;
+  }
+  function getCapoPlayKey(targetSong) {
+    const s = targetSong || song;
+    const capoN = parseInt(s?.capo, 10) || 0;
+    const concertKey = s?.key || 'C';
+    if (capoN <= 0) return concertKey;
+    return transposeNote(concertKey, -capoN, false);
+  }
+  function toPlayableChord(chordName, targetSong) {
+    const s = targetSong || song;
+    const capoN = parseInt(s?.capo, 10) || 0;
+    if (capoN <= 0 || !chordName) return chordName;
+    const playKey = getCapoPlayKey(s);
+    const flat = useFlatsForKey(playKey, !!s?.preferSharps);
+    return transposeChord(chordName, -capoN, flat);
+  }
+  function fromPlayableChord(chordName, targetSong) {
+    const s = targetSong || song;
+    const capoN = parseInt(s?.capo, 10) || 0;
+    if (capoN <= 0 || !chordName) return chordName;
+    const concertKey = s?.key || 'C';
+    const flat = concertKey.includes('#') ? false : useFlatsForKey(concertKey, !!s?.preferSharps);
+    return transposeChord(chordName, capoN, flat);
+  }
+  function convertImportedCapoToConcert(lines, key, keyMode, importedCapo, hasExplicitKey = true) {
+    const capoN = parseInt(importedCapo, 10) || 0;
+    if (capoN <= 0 || !Array.isArray(lines) || !lines.length) {
+      return { lines, key, converted: false };
+    }
+    const concertPc = noteIndex(key || 'C');
+    const capoPc = ((concertPc - capoN) % 12 + 12) % 12;
+    const relMajorScale = keyMode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+    let capoHits = 0;
+    let concertHits = 0;
+    let totalChords = 0;
+    const rootCounts = new Array(12).fill(0);
+    for (const line of lines) {
+      for (const c of (line.chords || [])) {
+        const m = String(c.name || '').replace(/♯/g, '#').replace(/♭/g, 'b').match(/^([A-G][#b]?)(.*)$/);
+        if (!m) continue;
+        const pc = noteIndex(m[1]);
+        if (pc === -1) continue;
+        totalChords++;
+        rootCounts[pc]++;
+        const isMin = /^(?:m|min)(?!aj)/i.test(m[2] || '');
+        const weight = (pc === capoPc ? 3 : 0);
+        const weightC = (pc === concertPc ? 3 : 0);
+        if (weight) capoHits += weight;
+        if (weightC) concertHits += weightC;
+        const relCapo = (pc - capoPc + 12) % 12;
+        const relConc = (pc - concertPc + 12) % 12;
+        if (relMajorScale.includes(relCapo)) capoHits += (isMin && [2, 4, 9].includes(relCapo)) || (!isMin && [0, 5, 7].includes(relCapo)) ? 1.5 : 0.7;
+        if (relMajorScale.includes(relConc)) concertHits += (isMin && [2, 4, 9].includes(relConc)) || (!isMin && [0, 5, 7].includes(relConc)) ? 1.5 : 0.7;
+      }
+    }
+    if (totalChords === 0) return { lines, key, converted: false };
+    const shouldConvert = !hasExplicitKey || capoHits >= concertHits;
+    if (!shouldConvert) return { lines, key, converted: false };
+
+    let finalKey = key;
+    if (!hasExplicitKey) {
+      let bestPc = 0, bestCount = -1;
+      for (let p = 0; p < 12; p++) { if (rootCounts[p] > bestCount) { bestCount = rootCounts[p]; bestPc = p; } }
+      finalKey = SHARP_NOTES[(bestPc + capoN) % 12];
+    }
+    const useFlatConcert = finalKey.includes('#') ? false : useFlatsForKey(finalKey, false);
+    const outLines = lines.map(l => {
+      if (!l.chords || !l.chords.length) return l;
+      return {
+        ...l,
+        chords: l.chords.map(c => ({ ...c, name: transposeChord(c.name, capoN, useFlatConcert) }))
+      };
+    });
+    return { lines: outLines, key: finalKey, converted: true };
   }
 
   function transposeAll(semitones) {
@@ -1702,7 +1818,8 @@
       const pills = [`KEY: ${keyStr}`, `${song.tempo || 120} BPM`];
       if (pdfRaga) pills.push(`RAGA: ${pdfRaga.name}`);
       if (song.timeSignature) pills.push(`TIME: ${song.timeSignature}`);
-      if (parseInt(song.capo, 10) > 0) pills.push(`CAPO ${song.capo}`);
+      const pdfCapo = parseInt(song.capo, 10) || 0;
+      if (pdfCapo > 0) pills.push(`CAPO ${pdfCapo} (PLAY IN ${getCapoPlayKey(song)}${song.keyMode === 'minor' ? 'm' : ''})`);
       let px = mL;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.6);
@@ -1789,7 +1906,7 @@
           continue;
         }
         if (line.type === 'chords') {
-          const seqChords = (line.chords || []).map(c => c.name).join('    ');
+          const seqChords = (line.chords || []).map(c => toPlayableChord(c.name, song)).join('    ');
           const boxH = 7.4;
           doc.setFillColor(248, 250, 252);
           doc.setDrawColor(226, 232, 240);
@@ -1825,7 +1942,10 @@
           continue;
         }
 
-        const segs = buildSegments(line);
+        const mappedPdfLine = (parseInt(song.capo, 10) || 0) > 0
+          ? { ...line, chords: (line.chords || []).map(c => ({ ...c, name: toPlayableChord(c.name, song) })) }
+          : line;
+        const segs = buildSegments(mappedPdfLine);
         const hasChords = segs.some(s => s.chord);
         if (hasChords) {
           doc.setFont('courier', 'bold');
@@ -1997,8 +2117,9 @@
       pendingPdfParsed = parsed;
       el.pdfMetaTitle.value = parsed.title || '';
       el.pdfMetaArtist.value = parsed.artist || '';
-      el.pdfMetaKey.value = SHARP_NOTES.includes(parsed.key) ? parsed.key : (FLAT_NOTES.indexOf(parsed.key) !== -1 ? SHARP_NOTES[FLAT_NOTES.indexOf(parsed.key)] : 'C');
-      el.pdfMetaMode.value = parsed.keyMode === 'minor' ? 'minor' : 'major';
+      const normPdf = normalizeKeyAndMode(parsed.key || 'C', 'C', parsed.keyMode || 'major');
+      el.pdfMetaKey.value = normPdf.key;
+      el.pdfMetaMode.value = normPdf.keyMode;
       el.pdfMetaTempo.value = parsed.tempo || 120;
       if (el.pdfMetaTimeSig) el.pdfMetaTimeSig.value = parsed.timeSignature || '';
       if (el.pdfMetaRaga) el.pdfMetaRaga.value = parsed.raga || '';
@@ -2027,15 +2148,17 @@
       if (!pendingPdfParsed) { toast('Please upload a PDF file first', 'info'); return; }
       const title = el.pdfMetaTitle.value.trim() || pendingPdfParsed.title || 'Imported Song';
       const artist = el.pdfMetaArtist.value.trim();
-      const key = el.pdfMetaKey.value || 'C';
-      const keyMode = el.pdfMetaMode.value || 'major';
+      const normPdf = normalizeKeyAndMode(el.pdfMetaKey.value || 'C', 'C', el.pdfMetaMode.value || 'major');
+      const key = normPdf.key;
+      const keyMode = normPdf.keyMode;
       const tempo = parseInt(el.pdfMetaTempo.value, 10) || 120;
       const timeSignature = (el.pdfMetaTimeSig?.value || '').trim();
       const raga = (el.pdfMetaRaga?.value || '').trim();
+      const pdfCapoConv = convertImportedCapoToConcert(pendingPdfParsed.lines, key, keyMode, pendingPdfParsed.capo || 0, !!pendingPdfParsed.key);
 
       if (importMode === 'home') {
         currentSongId = null;
-        song = { title, artist, key, keyMode, tempo, timeSignature, raga, capo: pendingPdfParsed.capo || 0, transposeAmount: 0, preferSharps: false, lines: pendingPdfParsed.lines };
+        song = { title, artist, key: pdfCapoConv.key, keyMode, tempo, timeSignature, raga, capo: 0, transposeAmount: 0, preferSharps: false, lines: pdfCapoConv.lines };
         undoStack = []; redoStack = []; updateUndoButtons();
         syncMetaInputs();
         closeImportModal();
@@ -2044,19 +2167,20 @@
         save();
         syncToCloud();
         setCleanSnapshot('Saved to Cloud');
-        toast(`"${title}" added to portal!`, 'success');
+        toast(pdfCapoConv.converted ? `"${title}" imported (Capo ${pendingPdfParsed.capo} → concert ${pdfCapoConv.key})` : `"${title}" added to portal!`, 'success');
       } else {
         pushUndo();
         if (el.importReplace.checked) {
-          song.lines = pendingPdfParsed.lines;
+          song.lines = pdfCapoConv.lines;
           if (!song.title) song.title = title;
           if (!song.artist && artist) song.artist = artist;
-          song.key = key; song.keyMode = keyMode; song.tempo = tempo;
+          song.key = pdfCapoConv.key; song.keyMode = keyMode; song.tempo = tempo;
+          if (pdfCapoConv.converted) song.capo = 0;
           if (timeSignature) song.timeSignature = timeSignature;
           if (raga) song.raga = raga;
         } else {
           if (song.lines.length) song.lines.push({ type: 'empty', text: '', chords: [] });
-          song.lines.push(...pendingPdfParsed.lines);
+          song.lines.push(...pdfCapoConv.lines);
         }
         syncMetaInputs();
         closeImportModal();
@@ -2073,21 +2197,23 @@
     if (!raw.trim()) { toast('Paste chords or lyrics first', 'info'); return; }
     const parsed = window.DotWavImporter.parseChordSheetText(raw);
     const textRaga = (el.textMetaRaga?.value || '').trim();
+    const normTxt = normalizeKeyAndMode(parsed.key || 'C', 'C', parsed.keyMode || 'major');
+    const txtCapoConv = convertImportedCapoToConcert(parsed.lines, normTxt.key, normTxt.keyMode, parsed.capo || 0, !!parsed.key);
 
     if (importMode === 'home') {
       currentSongId = null;
       song = {
         title: parsed.title || 'Untitled Song',
         artist: parsed.artist || '',
-        key: parsed.key || 'C',
-        keyMode: parsed.keyMode || 'major',
+        key: txtCapoConv.key,
+        keyMode: normTxt.keyMode,
         tempo: parsed.tempo || 120,
         timeSignature: parsed.timeSignature || '',
         raga: textRaga || parsed.raga || '',
-        capo: parsed.capo || 0,
+        capo: 0,
         transposeAmount: 0,
         preferSharps: false,
-        lines: parsed.lines
+        lines: txtCapoConv.lines
       };
       undoStack = []; redoStack = []; updateUndoButtons();
       syncMetaInputs();
@@ -2097,21 +2223,22 @@
       save();
       syncToCloud();
       setCleanSnapshot('Saved to Cloud');
-      toast(`"${song.title}" imported!`, 'success');
+      toast(txtCapoConv.converted ? `"${song.title}" imported (Capo ${parsed.capo} → concert ${txtCapoConv.key})` : `"${song.title}" imported!`, 'success');
     } else {
       pushUndo();
       if (el.importReplace.checked) {
-        song.lines = parsed.lines;
+        song.lines = txtCapoConv.lines;
         if (parsed.title && !song.title) song.title = parsed.title;
         if (parsed.artist && !song.artist) song.artist = parsed.artist;
-        if (parsed.key) song.key = parsed.key;
-        if (parsed.keyMode) song.keyMode = parsed.keyMode;
+        if (parsed.key || txtCapoConv.converted) song.key = txtCapoConv.key;
+        if (parsed.keyMode) song.keyMode = normTxt.keyMode;
         if (parsed.tempo) song.tempo = parsed.tempo;
         if (parsed.timeSignature) song.timeSignature = parsed.timeSignature;
+        if (txtCapoConv.converted) song.capo = 0;
         if (textRaga || parsed.raga) song.raga = textRaga || parsed.raga;
       } else {
         if (song.lines.length) song.lines.push({ type: 'empty', text: '', chords: [] });
-        song.lines.push(...parsed.lines);
+        song.lines.push(...txtCapoConv.lines);
       }
       syncMetaInputs();
       closeImportModal();
@@ -2164,8 +2291,9 @@
   }
 
   function syncMetaInputs() {
-    const k = song.key || 'C';
-    const km = song.keyMode || 'major';
+    const normSync = normalizeKeyAndMode(song.key || 'C', 'C', song.keyMode || 'major');
+    const k = normSync.key;
+    const km = song.keyMode || normSync.keyMode || 'major';
     const t = song.tempo || 120;
     const ts = song.timeSignature || '';
     const c = song.capo || 0;
@@ -4558,15 +4686,44 @@
     try {
       const resp = await fetch(`${NAADAN_API}/${postId}`);
       const post = await resp.json();
+      let headingCapo = 0;
+      const sectionHeadingRe = /^(?:intro|verse|chorus|pre[- ]?chorus|bridge|pallavi|anupallavi|charanam|interlude|instrumental|outro|solo|hook|refrain|coda|tag|ending)(?:\s*\d*[A-Za-z]?)?$/i;
       const clean = (post.content || '')
-        .replace(/\{start_heading\}.*?\{end_heading\}/gs, '')
-        .replace(/\{start_italic\}|\{end_italic\}/g, '')
-        .replace(/\{start_strumming\}.*?\{end_strumming\}/gs, '')
+        .replace(/\{start_heading\}([\s\S]*?)\{end_heading\}/gi, (_, inner) => {
+          const txt = String(inner || '').trim();
+          const cm = txt.match(/\bcapo(?:\s+(?:on|at))?(?:\s+fret)?\s*[:=-]?\s*(\d{1,2})(?:st|nd|rd|th)?(?:\s+fret)?\b/i);
+          if (cm) {
+            const c = parseInt(cm[1], 10);
+            if (c >= 0 && c <= 12) headingCapo = c;
+            return '';
+          }
+          return sectionHeadingRe.test(txt) ? `\n${txt}:\n` : '';
+        })
+        .replace(/\{start_strumming\}|\{end_strumming\}/gi, '')
+        .replace(/\{start_italic\}|\{end_italic\}|\{separator\}/gi, '')
         .replace(/\{[^}]+\}/g, '');
       const parsed = window.DotWavImporter.parseChordSheetText(clean);
       const title = post.song || (post.title || '').split('  -  ')[0].trim() || titleHint;
+      const rawScale = post.scale || parsed.key || 'C';
+      const norm = normalizeKeyAndMode(rawScale, 'C', parsed.keyMode || 'major');
+      const importedCapo = parseInt(post.capo, 10) || headingCapo || parseInt(parsed.capo, 10) || 0;
+      const capoConv = convertImportedCapoToConcert(parsed.lines, norm.key, norm.keyMode, importedCapo, !!post.scale || !!parsed.key);
+      const tempoNum = Math.round(parseFloat(post.tempo)) || parsed.tempo || 120;
+      const timeSignature = String(post.timeSignature || parsed.timeSignature || '').trim();
       currentSongId = null;
-      song = { title, artist: post.singers || '', key: post.scale || parsed.key || 'C', keyMode: 'major', tempo: parseInt(post.tempo, 10) || 120, capo: parseInt(post.capo, 10) || 0, transposeAmount: 0, preferSharps: false, lines: parsed.lines };
+      song = {
+        title,
+        artist: post.singers || parsed.artist || '',
+        key: capoConv.key,
+        keyMode: norm.keyMode,
+        tempo: tempoNum,
+        timeSignature,
+        raga: '',
+        capo: 0,
+        transposeAmount: 0,
+        preferSharps: false,
+        lines: capoConv.lines
+      };
       undoStack = []; redoStack = []; updateUndoButtons();
       syncMetaInputs();
       switchTab('edit');
@@ -4574,7 +4731,7 @@
       save();
       syncToCloud();
       setCleanSnapshot('Saved to Cloud');
-      toast(`"${title}" imported!`, 'success');
+      toast(capoConv.converted ? `"${title}" imported (Capo ${importedCapo} → concert ${capoConv.key})` : `"${title}" imported!`, 'success');
     } catch (_) { toast('Import failed', 'error'); }
   }
 
@@ -5805,12 +5962,13 @@
     safeBind('#btn-sel-clear', 'click', () => { selectedLines.clear(); renderEditor(); });
 
     // Metadata 2-way sync (sidebar + quickbar)
-    const bindMeta = (a, b, field, transform = v => v) => {
+    const bindMeta = (a, b, field, transform = v => v, onAfter = null) => {
       const handler = (val) => {
         song[field] = transform(val);
         if (a) a.value = song[field];
         if (b) b.value = song[field];
         save();
+        if (onAfter) onAfter();
       };
       a?.addEventListener('input', () => handler(a.value));
       a?.addEventListener('change', () => handler(a.value));
@@ -5823,7 +5981,10 @@
     bindMeta(el.keyMode, el.quickMode, 'keyMode');
     bindMeta(el.tempo, el.quickTempo, 'tempo', v => parseInt(v, 10) || 120);
     bindMeta(el.timeSig, el.quickTimeSig, 'timeSignature', v => (v || '').trim());
-    bindMeta(el.capo, el.quickCapo, 'capo', v => parseInt(v, 10) || 0);
+    bindMeta(el.capo, el.quickCapo, 'capo', v => parseInt(v, 10) || 0, () => {
+      renderEditor();
+      if (activeTab === 'preview' || activeTab === 'split') renderPreview();
+    });
     bindMeta(el.raga, el.quickRaga, 'raga', v => (v || '').trim());
     el.perfRagaBadge?.addEventListener('click', () => {
       if (el.perfMain) el.perfMain.scrollTo({ top: 0, behavior: 'smooth' });
